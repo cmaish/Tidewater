@@ -56,6 +56,9 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
         for (let i = 0; i < 2000 && g.busy; i++) g.update(1 / 30);
       }
     },
+    finish(stopBeforeLast = false) {
+      play.skipToEnd(stopBeforeLast);
+    },
     setTime(t: number) {
       stage.sky.target = t;
       stage.sky.value = t;

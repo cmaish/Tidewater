@@ -144,7 +144,7 @@ export interface HouseDef {
 export type PropKind =
   | 'crate' | 'barrel' | 'lamp' | 'bollard' | 'bench' | 'tree' | 'bush' | 'boat' | 'dinghy' | 'nets' | 'well'
   | 'fountain' | 'desk' | 'chapel' | 'bell' | 'flowerbed' | 'cart' | 'ropecoil' | 'steps' | 'buoy' | 'noticeboard'
-  | 'laundry' | 'pier' | 'grate' | 'rowboat' | 'anchor' | 'lobsterpots' | 'mast' | 'fence';
+  | 'laundry' | 'pier' | 'grate' | 'rowboat' | 'anchor' | 'lobsterpots' | 'mast' | 'fence' | 'waterwheel' | 'sign';
 
 export interface PropDef {
   kind: PropKind;
@@ -190,6 +190,6 @@ export type ChoreoEvent =
   | { t: number; type: 'gulls'; count: number }
   | { t: number; type: 'music'; level: number }
   | { t: number; type: 'timeOfDay'; value: number }
-  | { t: number; type: 'camera'; focus: CameraFocus | 'overview' }
+  | { t: number; type: 'camera'; focus: CameraFocus | 'overview' | 'town' }
   | { t: number; type: 'chime' }
   | { t: number; type: 'letter' };

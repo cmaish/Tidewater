@@ -18,13 +18,15 @@ mkdirSync(out, { recursive: true });
 const shots = {
   start: ['', 2.5],
   overview: ["__tw.look(8, 13, 0.55)", 2.5],
-  drained: ["__tw.drainAll(); __tw.restore(1); __tw.look(8, 13, 0.75)", 6],
-  dusk: ["__tw.drainAll(); __tw.restore(1); __tw.setTime(1); __tw.look(8, 15, 0.9)", 6],
+  drained: ["__tw.finish(); __tw.restore(1); __tw.look(8, 13, 0.75)", 6],
+  dusk: ["__tw.finish(); __tw.restore(1); __tw.setTime(1); __tw.look(8, 15, 0.9)", 6],
   quay: ["__tw.look(4, 18.5, 1.5)", 2.5],
   turned: ["__tw.look(8, 13, 0.6, 2)", 2.5],
   pourA: ["__tw.tapGate('bell-sluice')", 1.2],
   pourB: ["__tw.tapGate('bell-sluice')", 2.6],
   pour2: ["__tw.solveBeat(); __tw.play.game.advance(); __tw.look(8.5, 6.8, 1.4); __tw.tapGate('rope-steps')", 1.2],
+  town: ["__tw.look(1, 6, 0.3)", 2.5],
+  stairs: ["__tw.finish(); __tw.restore(1); __tw.look(5, 13, 1.1)", 5],
   debug: ["__tw.play.debug.set(true); __tw.look(9.5, 11.5, 0.85)", 2],
   ...(globalThis.EXTRA_SHOTS ?? {}),
 };

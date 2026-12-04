@@ -12,7 +12,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileDistrict } from '../src/data/compile';
-import { playableDistricts } from '../src/data/town';
+import { playableDistricts, town } from '../src/data/town';
 import { analyseDistrict, type DistrictReport } from '../src/sim/solver';
 import { Network } from '../src/sim/water';
 
@@ -87,6 +87,13 @@ for (const def of districts) {
     for (const f of other) console.log(`  ⚑ ${f}`);
   }
   if (report.flags.some((f) => f.includes('UNSOLVABLE') || f.includes('OVERFLOW') || f.includes('not steady'))) failed = true;
+}
+
+const previews = town.filter((t) => t.def.preview);
+if (previews.length) {
+  md.push('## Previews', '', 'Shown flooded beside the playable districts; no beats yet, so nothing to solve:', '');
+  for (const t of previews) md.push(`- ${t.def.name} (\`${t.def.id}\`): ${t.def.basins.length} basins, ${t.def.connections.length} gates, starts steady`);
+  md.push('');
 }
 
 if (!only.length) {

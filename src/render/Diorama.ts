@@ -129,6 +129,8 @@ export function buildDiorama(cd: CompiledDistrict): DioramaBuild {
       }
     }
   }
+  // A district with no beats yet (a preview) is one faded region.
+  if (def.beats.length === 0) cellBeat.fill(0);
   const basinBeat = basins.map((b, bi) => {
     if (beatOfBasin.has(b.id)) return beatOfBasin.get(b.id)!;
     for (let i = 0; i < w * d; i++) if (grid.basin[i] === bi) return cellBeat[i];

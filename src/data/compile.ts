@@ -109,6 +109,26 @@ export function compileDistrict(def: DistrictDef): CompiledDistrict {
       owned.set(id, beat.id);
     }
   }
+  // Story and life: names must line up.
+  for (const [name, [x, z]] of Object.entries(def.waypoints)) {
+    if (!(x >= 0 && z >= 0 && x < w && z < d)) errors.push(`waypoint ${name} is off the map`);
+  }
+  for (const v of def.villagers) {
+    for (const at of [v.enter, ...v.routine.map((r) => r.at)]) {
+      if (!def.waypoints[at]) errors.push(`villager ${v.id} uses unknown waypoint ${at}`);
+    }
+  }
+  const houseIds = new Set(def.houses.map((h) => h.id));
+  const villagerIds = new Set(def.villagers.map((v) => v.id));
+  for (const e of def.finale) {
+    if ((e.type === 'shutters' || e.type === 'lanterns') && Array.isArray(e.houses)) {
+      for (const id of e.houses) if (!houseIds.has(id)) errors.push(`finale ${e.type} names unknown house ${id}`);
+    }
+    if (e.type === 'villagers' && Array.isArray(e.ids)) {
+      for (const id of e.ids) if (!villagerIds.has(id)) errors.push(`finale names unknown villager ${id}`);
+    }
+    if (e.type === 'colour' && e.beat !== 'all' && !def.beats[e.beat]) errors.push(`finale colours unknown beat ${e.beat}`);
+  }
   if (errors.length) throw new Error(`District "${def.id}" is invalid:\n  - ${errors.join('\n  - ')}`);
 
   const puzzle: PuzzleSpec = {

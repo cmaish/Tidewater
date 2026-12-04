@@ -225,6 +225,25 @@ export class Play {
     return a.clone().addScaledVector(ab, t).distanceTo(p);
   }
 
+  /** Debug and screenshots: solve every remaining beat instantly by following hints. */
+  skipToEnd(stopBeforeLast = false): void {
+    const g = this.game;
+    let guard = 0;
+    while (!g.finished && guard++ < 200) {
+      if (stopBeforeLast && g.beat === g.beatCount - 1 && !g.banking) break;
+      if (g.banking) {
+        this.bankTimer = -1;
+        g.advance();
+        continue;
+      }
+      const h = g.hint();
+      if (!h || h.gate < 0) break;
+      g.tap(h.gate);
+      for (let i = 0; i < 4000 && g.busy; i++) g.update(1 / 30);
+    }
+    this.syncFromGame(true);
+  }
+
   rewind(): void {
     if (!this.active) return;
     if (!this.game.rewind()) this.hud.toast('Back at the start of this street.');

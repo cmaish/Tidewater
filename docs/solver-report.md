@@ -91,3 +91,9 @@ longer be solved, so only rewind helps; the shallowest are listed for review.
 | harbour-master | 2.20 | 2.40 |
 | old-dock | 1.81 | 2.40 |
 | undercroft | 1.51 | 2.40 |
+
+## Previews
+
+Shown flooded beside the playable districts; no beats yet, so nothing to solve:
+
+- Mill Row (`mill-row`): 3 basins, 2 gates, starts steady
