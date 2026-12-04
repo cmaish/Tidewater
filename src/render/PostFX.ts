@@ -34,7 +34,7 @@ export interface PostParams {
 
 export const defaultPost = (): PostParams => ({
   focus: 0.47,
-  band: 0.1,
+  band: 0.12,
   falloff: 0.34,
   strength: 1,
   saturation: 1.14,
@@ -63,6 +63,8 @@ export class PostFX {
   private composite: THREE.ShaderMaterial;
   private size = new THREE.Vector2(1, 1);
   params = defaultPost();
+  /** Draw calls and triangles of the last scene pass (renderer.info is reset by the post passes). */
+  readonly stats = { calls: 0, triangles: 0 };
 
   constructor(renderer: THREE.WebGLRenderer) {
     const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
@@ -204,6 +206,8 @@ void main() {
     renderer.setRenderTarget(this.sceneRT);
     renderer.clear();
     renderer.render(scene, camera);
+    this.stats.calls = renderer.info.render.calls;
+    this.stats.triangles = renderer.info.render.triangles;
     const [w, h] = [this.size.x, this.size.y];
     // ½ res
     this.down.uniforms.tInput.value = this.sceneRT.texture;

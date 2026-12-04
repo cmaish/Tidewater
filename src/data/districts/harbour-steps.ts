@@ -141,7 +141,7 @@ export const harbourSteps: DistrictDef = {
       streets: ['bell-lane'],
       gates: ['bell-sluice'],
       tutorial: true,
-      focus: { x: 8.5, z: 3, zoom: 0.95 },
+      focus: { x: 11, z: 2.3, zoom: 0.95 },
     },
     {
       id: 'rope-walk',
@@ -292,7 +292,7 @@ export const harbourSteps: DistrictDef = {
   finale: [],
   foundObject: { letter: 'ada-1', at: [10, 19], label: "the harbour master's desk" },
   camera: {
-    start: { x: 8.5, z: 3, zoom: 0.95 },
+    start: { x: 11, z: 2.3, zoom: 0.95 },
     overview: { x: 8, z: 12.5, zoom: 0.36 },
   },
 };

@@ -48,4 +48,85 @@ html, body {
 }
 
 #ui { position: absolute; inset: 0; pointer-events: none; }
-#ui > * { pointer-events: auto; }
+
+/* ---- HUD ---------------------------------------------------------------- */
+.hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.8s ease; }
+.hud.hidden { opacity: 0; }
+.hud.hidden * { pointer-events: none !important; }
+.hud button { font-family: var(--serif); color: var(--ink); border: 0; background: none; cursor: pointer; pointer-events: auto; }
+
+.hud-place {
+  position: absolute;
+  top: calc(var(--safe-top) + 14px);
+  left: calc(var(--safe-left) + 18px);
+  right: calc(var(--safe-right) + 80px);
+  text-shadow: 0 1px 0 rgba(255, 250, 240, 0.7), 0 0 12px rgba(255, 250, 240, 0.8);
+}
+.hud-district { font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft); font-weight: 600; }
+.hud-beat { font-size: 27px; font-weight: 600; line-height: 1.1; margin-top: 2px; }
+.hud-caption {
+  font-style: italic; font-size: 18px; line-height: 1.25; max-width: 21em; margin-top: 4px;
+  opacity: 0; transform: translateY(-4px); transition: opacity 1.2s ease, transform 1.2s ease;
+}
+.hud-caption.show { opacity: 1; transform: none; }
+.hud-dots { display: flex; gap: 7px; margin-top: 8px; }
+.hud-dots span { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-soft); opacity: 0.6; }
+.hud-dots span.done { background: var(--sea); border-color: var(--sea); opacity: 0.9; }
+.hud-dots span.now { border-color: var(--ink); opacity: 1; }
+
+.hud-menu {
+  position: absolute; top: calc(var(--safe-top) + 10px); right: calc(var(--safe-right) + 10px);
+  width: 52px; height: 52px; border-radius: 50%; padding: 10px; opacity: 0.75;
+}
+.hud-menu svg { width: 100%; height: 100%; }
+
+.hud-bar {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 18px);
+  display: flex; justify-content: space-between; padding: 0 calc(var(--safe-right) + 22px) 0 calc(var(--safe-left) + 22px);
+  pointer-events: none;
+}
+.hud-btn {
+  width: 70px; height: 70px; border-radius: 50%;
+  background: rgba(248, 242, 230, 0.86) !important;
+  box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), inset 0 -2px 0 rgba(120, 100, 80, 0.12);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: transform 0.15s ease, opacity 0.4s ease;
+}
+.hud-btn svg { width: 32px; height: 32px; }
+.hud-btn span { font-size: 12px; letter-spacing: 0.08em; margin-top: -1px; color: var(--ink-soft); }
+.hud-btn:disabled { opacity: 0.35; }
+.hud-btn.pressed { animation: press 0.3s ease; }
+.hud-hint svg { color: #c9873b; }
+.hud-rewind svg { color: var(--sea); }
+.hud-rewind.nudge { animation: nudge 1.6s ease-in-out infinite; }
+@keyframes press { 40% { transform: scale(0.9); } }
+@keyframes nudge {
+  0%, 100% { box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), 0 0 0 0 rgba(79, 143, 151, 0.0); }
+  50% { box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), 0 0 0 10px rgba(79, 143, 151, 0.28); }
+}
+
+.hud-toast {
+  position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 112px);
+  transform: translate(-50%, 8px); opacity: 0; transition: opacity 0.8s ease, transform 0.8s ease;
+  background: rgba(248, 242, 230, 0.9); padding: 10px 18px; border-radius: 22px; font-size: 19px; font-style: italic;
+  box-shadow: 0 6px 18px rgba(60, 50, 40, 0.15); max-width: 86vw; text-align: center; pointer-events: none;
+}
+.hud-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---- Debug overlay ---------------------------------------------------------- */
+.debug { position: absolute; inset: 0; pointer-events: none; font: 11px/1.3 ui-monospace, Menlo, monospace; }
+.debug-panel {
+  position: absolute; left: 8px; bottom: calc(var(--safe-bottom) + 100px); margin: 0; padding: 6px 8px;
+  background: rgba(20, 24, 28, 0.72); color: #e8f0ee; border-radius: 6px; white-space: pre;
+}
+.debug-label {
+  position: absolute; left: 0; top: 0; padding: 1px 4px; border-radius: 3px; white-space: nowrap;
+  background: rgba(20, 24, 28, 0.66); color: #fff;
+}
+.debug-label.street { background: rgba(30, 90, 120, 0.8); }
+.debug-label.storage { background: rgba(90, 80, 60, 0.8); }
+.debug-label.sea { background: rgba(20, 60, 90, 0.8); }
+.debug-label.open { background: rgba(40, 120, 70, 0.85); }
+.debug-label.shut { background: rgba(140, 60, 40, 0.85); }
+.debug-label.weir { background: rgba(80, 80, 80, 0.7); }

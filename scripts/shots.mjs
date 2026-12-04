@@ -22,6 +22,10 @@ const shots = {
   dusk: ["__tw.drainAll(); __tw.restore(1); __tw.setTime(1); __tw.look(8, 15, 0.9)", 6],
   quay: ["__tw.look(4, 18.5, 1.5)", 2.5],
   turned: ["__tw.look(8, 13, 0.6, 2)", 2.5],
+  pourA: ["__tw.tapGate('bell-sluice')", 1.2],
+  pourB: ["__tw.tapGate('bell-sluice')", 2.6],
+  pour2: ["__tw.solveBeat(); __tw.play.game.advance(); __tw.look(8.5, 6.8, 1.4); __tw.tapGate('rope-steps')", 1.2],
+  debug: ["__tw.play.debug.set(true); __tw.look(9.5, 11.5, 0.85)", 2],
   ...(globalThis.EXTRA_SHOTS ?? {}),
 };
 
@@ -35,6 +39,9 @@ page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
 for (const [name, [script, wait]] of Object.entries(shots)) {
   if (only && !only.split(',').includes(name)) continue;
+  // Every shot starts from a fresh game.
+  await page.goto(url, { waitUntil: 'load' });
+  await page.evaluate(() => localStorage.clear());
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__tw, null, { timeout: 30000 });
   if (script) await page.evaluate(script);
