@@ -97,6 +97,7 @@ export class Stage {
     this.measure(now);
     for (const cb of this.callbacks) cb({ dt, time: this.time });
     this.rig.update(dt, this.height);
+    this.global.uPxPerUnit.value = (this.height * this.dpr) / this.rig.viewHeight();
     if (this.sky.update(dt, this.post.params)) this.shadowDirty = true;
     if (this.shadowDirty) {
       this.renderer.shadowMap.needsUpdate = true;

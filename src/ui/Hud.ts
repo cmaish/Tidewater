@@ -40,13 +40,13 @@ export class Hud {
     this.beatName = el('div', 'hud-beat', this.place);
     this.caption = el('div', 'hud-caption', this.place);
     this.dots = el('div', 'hud-dots', this.place);
-    const menu = el('button', 'hud-menu', this.root, ICON_MENU);
+    const menu = el('button', 'hud-menu glass', this.root, ICON_MENU);
     menu.setAttribute('aria-label', 'Menu');
     menu.addEventListener('click', h.onMenu);
     const bar = el('div', 'hud-bar', this.root);
-    this.rewindBtn = el('button', 'hud-btn hud-rewind', bar, ICON_REWIND + '<span>Rewind</span>');
+    this.rewindBtn = el('button', 'hud-btn hud-rewind glass', bar, ICON_REWIND + '<span>Rewind</span>');
     this.rewindBtn.setAttribute('aria-label', 'Rewind one move');
-    this.hintBtn = el('button', 'hud-btn hud-hint', bar, ICON_HINT + '<span>Hint</span>');
+    this.hintBtn = el('button', 'hud-btn hud-hint glass', bar, ICON_HINT + '<span>Hint</span>');
     this.hintBtn.setAttribute('aria-label', 'Show a hint');
     this.rewindBtn.addEventListener('click', () => {
       this.press(this.rewindBtn);
@@ -56,7 +56,7 @@ export class Hud {
       this.press(this.hintBtn);
       h.onHint();
     });
-    this.toastEl = el('div', 'hud-toast', this.root);
+    this.toastEl = el('div', 'hud-toast glass', this.root);
   }
 
   private press(b: HTMLElement): void {

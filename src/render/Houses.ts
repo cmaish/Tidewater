@@ -54,10 +54,10 @@ export class Houses {
         g.box(Math.min(a.x, b.x), pos.y + y0, Math.min(a.z, b.z), Math.max(a.x, b.x), pos.y + y1, Math.max(a.z, b.z), col);
       };
       g.kind = KIND_SURFACE;
-      g.ground = pos.y;
+      g.ground = -100;
       g.extra = [win.house, 0, 0, 0];
       // Frame and sill.
-      slab(-w / 2 - 0.02, w / 2 + 0.02, -h / 2 - 0.02, h / 2 + 0.02, -0.004, 0.006, frameCol);
+      slab(-w / 2 - 0.028, w / 2 + 0.028, -h / 2 - 0.028, h / 2 + 0.028, -0.004, 0.008, frameCol);
       slab(-w / 2 - 0.03, w / 2 + 0.03, -h / 2 - 0.035, -h / 2 - 0.015, -0.004, 0.03, frameCol);
       // Pane (glows at dusk), with a glazing bar.
       g.extra = [win.house, 2, 0, 0];
@@ -120,12 +120,13 @@ uniform float uTime;
 uniform vec4 uHouse[${MAX_HOUSES}];
 varying float vA;
 void main() {
-  float on = aHouse < -0.5 ? uLantern : uHouse[int(aHouse + 0.5)].y;
+  // Street lamps keep a faint glow by day (they're the town's landmarks); full at dusk.
+  float on = aHouse < -0.5 ? max(uLantern, 0.38) : uHouse[int(aHouse + 0.5)].y;
   float fl = 0.9 + 0.1 * sin(uTime * 5.0 + position.x * 11.0 + position.z * 7.0);
   vA = on * fl * (aHouse < -0.5 ? 1.0 : 0.55);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = vA > 0.01 ? uPixel * uScale * (aHouse < -0.5 ? 46.0 : 26.0) : 0.0;
+  gl_PointSize = vA > 0.01 ? uPixel * uScale * (aHouse < -0.5 ? 54.0 : 26.0) : 0.0;
 }`,
         fragmentShader: /* glsl */ `
 varying float vA;

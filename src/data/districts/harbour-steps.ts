@@ -205,6 +205,18 @@ export const harbourSteps: DistrictDef = {
     { kind: 'flowerbed', at: [5.4, 1.88] },
     { kind: 'bush', at: [8.2, 1.85] },
     { kind: 'laundry', at: [13.0, 1.45], to: [15.0, 1.15], height: 0.62, finale: true },
+    { kind: 'lamp', at: [7.3, 1.75] },
+    { kind: 'barrel', at: [7.0, 0.55] },
+    { kind: 'barrel', at: [7.27, 0.45] },
+    { kind: 'crate', at: [7.65, 0.45], angle: 0.2 },
+    { kind: 'bench', at: [14.3, 0.45] },
+    // Lamps along the tops of the walls between the lanes.
+    { kind: 'lamp', at: [6.0, 5.0], y: 7.15, scale: 0.85 },
+    { kind: 'lamp', at: [10.0, 5.0], y: 7.15, scale: 0.85 },
+    { kind: 'lamp', at: [6.0, 7.0], y: 6.05, scale: 0.85 },
+    { kind: 'lamp', at: [11.2, 7.0], y: 6.05, scale: 0.85 },
+    { kind: 'lamp', at: [6.0, 9.0], y: 5.65, scale: 0.85 },
+    { kind: 'lamp', at: [11.0, 9.0], y: 5.65, scale: 0.85 },
     // West of Bell Lane, and the stairs down to it.
     { kind: 'steps', at: [4.5, 3.5], to: [3.5, 3.5] },
     { kind: 'steps', at: [8.5, 2.5], to: [8.5, 1.5] },

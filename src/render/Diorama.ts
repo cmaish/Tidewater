@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CompiledDistrict } from '../data/compile';
 import type { HouseDef, PropDef, Side } from '../data/types';
-import { GeoBuilder, KIND_BLOOM, KIND_DRY, KIND_EARTH, KIND_STONE, KIND_SURFACE, hash2, mulberry } from './geometry';
+import { GeoBuilder, KIND_BLOOM, KIND_DRY, KIND_EARTH, KIND_ROOF, KIND_STONE, KIND_SURFACE, hash2, mulberry } from './geometry';
 import { P, pick } from './palette';
 
 export const WALL_T = 0.14;
@@ -157,9 +157,10 @@ export function buildDiorama(cd: CompiledDistrict): DioramaBuild {
       const y = grid.ground[i];
       const surface = b >= 0 ? (def.basins[b].surface ?? 'stone') : (grid.land[i] ?? 'paving');
       const base = new THREE.Color(SURFACE_COLOUR[surface] ?? P.paving);
-      g.kind = surface === 'grass' || surface === 'garden' ? KIND_BLOOM : KIND_SURFACE;
-      g.ground = y;
       const tiles = surface === 'cobbles' ? 3 : surface === 'flags' || surface === 'paving' || surface === 'stone' ? 2 : surface === 'planks' ? 4 : 1;
+      // The fraction of the kind carries the tiling (joints drawn in the shader): cobbles 3, flags 2, planks 4.
+      g.kind = (surface === 'grass' || surface === 'garden' ? KIND_BLOOM : KIND_SURFACE) + (surface === 'channel' || surface === 'sand' || surface === 'seabed' ? 0 : tiles) * 0.01;
+      g.ground = y;
       for (let tz = 0; tz < (surface === 'planks' ? 1 : tiles); tz++) {
         for (let tx = 0; tx < tiles; tx++) {
           const jit = hash2(x * 7 + tx, z * 7 + tz, 3);
@@ -466,15 +467,30 @@ function buildHouse(g: GeoBuilder, h: HouseDef, hi: number, ground: number, wind
   const span = ridge === 'x' ? z1 - z0 : x1 - x0;
   const rise = Math.min(0.55, span * 0.55);
   let roofTop = top;
+  const ridgeCap = roof.clone().multiplyScalar(0.78);
+  // A plain band under the eaves, like a painted fascia board.
+  g.box(x0 - 0.02, top - 0.07, z0 - 0.02, x1 + 0.02, top, z1 + 0.02, wall.clone().multiplyScalar(0.9), { faces: [true, true, false, false, true, true] });
+  g.kind = KIND_ROOF;
   switch (h.roof) {
-    case 'gable':
-      g.gable(x0, z0, x1, z1, top, rise, ridge, roof, wall);
+    case 'gable': {
+      const ox = 0.1;
+      g.gable(x0, z0, x1, z1, top, rise, ridge, roof, wall, ox);
       roofTop = top + rise;
+      g.kind = KIND_SURFACE;
+      if (ridge === 'x') g.box(x0 - ox - 0.01, top + rise - 0.025, (z0 + z1) / 2 - 0.035, x1 + ox + 0.01, top + rise + 0.03, (z0 + z1) / 2 + 0.035, ridgeCap);
+      else g.box((x0 + x1) / 2 - 0.035, top + rise - 0.025, z0 - ox - 0.01, (x0 + x1) / 2 + 0.035, top + rise + 0.03, z1 + ox + 0.01, ridgeCap);
       break;
-    case 'hip':
-      g.hip(x0, z0, x1, z1, top, rise * 0.85, roof);
-      roofTop = top + rise * 0.85;
+    }
+    case 'hip': {
+      const hr = rise * 0.85;
+      g.hip(x0, z0, x1, z1, top, hr, roof, 0.1);
+      roofTop = top + hr;
+      g.kind = KIND_SURFACE;
+      const inset = Math.min(x1 - x0, z1 - z0) / 2;
+      if (x1 - x0 >= z1 - z0) g.box(x0 + inset - 0.02, top + hr - 0.025, (z0 + z1) / 2 - 0.035, x1 - inset + 0.02, top + hr + 0.03, (z0 + z1) / 2 + 0.035, ridgeCap);
+      else g.box((x0 + x1) / 2 - 0.035, top + hr - 0.025, z0 + inset - 0.02, (x0 + x1) / 2 + 0.035, top + hr + 0.03, z1 - inset + 0.02, ridgeCap);
       break;
+    }
     case 'flat':
       g.box(x0 - 0.04, top, z0 - 0.04, x1 + 0.04, top + 0.07, z1 + 0.04, roof.clone().multiplyScalar(0.9), { top: roof });
       roofTop = top + 0.07;
@@ -494,11 +510,14 @@ function buildHouse(g: GeoBuilder, h: HouseDef, hi: number, ground: number, wind
       break;
     }
   }
-  if (h.chimney) {
+  g.kind = KIND_SURFACE;
+  if (h.chimney ?? (h.roof !== 'flat' && h.height > 0.9 && rand() < 0.7)) {
     const cx = ridge === 'x' ? x0 + (x1 - x0) * (rand() < 0.5 ? 0.22 : 0.78) : (x0 + x1) / 2 + (rand() - 0.5) * 0.2;
     const cz = ridge === 'x' ? (z0 + z1) / 2 + (rand() - 0.5) * 0.2 : z0 + (z1 - z0) * (rand() < 0.5 ? 0.22 : 0.78);
-    g.box(cx - 0.07, top, cz - 0.07, cx + 0.07, roofTop + 0.18, cz + 0.07, wall.clone().multiplyScalar(0.92), { top: '#4a3f3a' });
-    g.box(cx - 0.085, roofTop + 0.16, cz - 0.085, cx + 0.085, roofTop + 0.2, cz + 0.085, wall.clone().multiplyScalar(0.85));
+    g.box(cx - 0.075, top, cz - 0.075, cx + 0.075, roofTop + 0.2, cz + 0.075, wall.clone().multiplyScalar(0.92), { top: '#4a3f3a' });
+    g.box(cx - 0.09, roofTop + 0.18, cz - 0.09, cx + 0.09, roofTop + 0.23, cz + 0.09, wall.clone().multiplyScalar(0.82), { top: '#4a3f3a' });
+    g.cylinder(cx - 0.035, roofTop + 0.23, cz, 0.026, 0.07, '#b8664c', 6, '#3d3430', 0.02);
+    g.cylinder(cx + 0.035, roofTop + 0.23, cz, 0.026, 0.055, '#c8794b', 6, '#3d3430', 0.02);
   }
 
   // Front face geometry: door, windows, window boxes.
@@ -527,14 +546,25 @@ function buildHouse(g: GeoBuilder, h: HouseDef, hi: number, ground: number, wind
           const dw = 0.11;
           g.kind = KIND_SURFACE;
           const out = 0.018;
-          if (alongX) g.box(p.x - dw, y, Math.min(p.z, p.z + nrm.z * out), p.x + dw, y + 0.42, Math.max(p.z, p.z + nrm.z * out), dc);
-          else g.box(Math.min(p.x, p.x + nrm.x * out), y, p.z - dw, Math.max(p.x, p.x + nrm.x * out), y + 0.42, p.z + dw, dc);
+          const sur = new THREE.Color(P.stoneCap);
+          const so = 0.012;
+          if (alongX) {
+            g.box(p.x - dw - 0.025, y, Math.min(p.z, p.z + nrm.z * so), p.x + dw + 0.025, y + 0.46, Math.max(p.z, p.z + nrm.z * so), sur);
+            g.box(p.x - dw, y, Math.min(p.z, p.z + nrm.z * out), p.x + dw, y + 0.42, Math.max(p.z, p.z + nrm.z * out), dc);
+            g.box(p.x - dw - 0.03, y, Math.min(p.z, p.z + nrm.z * 0.07), p.x + dw + 0.03, y + 0.025, Math.max(p.z, p.z + nrm.z * 0.07), P.stone);
+            g.blob(p.x + nrm.z * 0 + dw * 0.55, y + 0.21, p.z + nrm.z * (out + 0.004), 0.008, P.brass, 1, 0, 1);
+          } else {
+            g.box(Math.min(p.x, p.x + nrm.x * so), y, p.z - dw - 0.025, Math.max(p.x, p.x + nrm.x * so), y + 0.46, p.z + dw + 0.025, sur);
+            g.box(Math.min(p.x, p.x + nrm.x * out), y, p.z - dw, Math.max(p.x, p.x + nrm.x * out), y + 0.42, p.z + dw, dc);
+            g.box(Math.min(p.x, p.x + nrm.x * 0.07), y, p.z - dw - 0.03, Math.max(p.x, p.x + nrm.x * 0.07), y + 0.025, p.z + dw + 0.03, P.stone);
+            g.blob(p.x + nrm.x * (out + 0.004), y + 0.21, p.z + dw * 0.55, 0.008, P.brass, 1, 0, 1);
+          }
           continue;
         }
         if (h.height < 0.5) continue;
         const pos = at(s, wy + 0.06).addScaledVector(nrm, 0.006);
         windows.push({ pos, normal: nrm.clone(), w: 0.15, h: 0.2, house: hi });
-        if (h.flowers && main && r === rows - 1 && rows > 0) {
+        if (h.flowers !== false && main && (r > 0 || rows === 1 || rand() < 0.3)) {
           g.kind = KIND_BLOOM;
           const bp = at(s, wy - 0.07).addScaledVector(nrm, 0.04);
           const bw = 0.11;
@@ -544,7 +574,8 @@ function buildHouse(g: GeoBuilder, h: HouseDef, hi: number, ground: number, wind
             const fp = bp.clone();
             if (alongX) fp.x += (f - 1) * 0.07;
             else fp.z += (f - 1) * 0.07;
-            g.blob(fp.x, fp.y + 0.045, fp.z, 0.04, f === 1 ? pick(P.flowers, rand()) : pick(P.leaf, rand()), 1, 0.2, hi * 10 + f);
+            g.blob(fp.x, fp.y + 0.04, fp.z, 0.038, pick(P.leaf, rand()), 0.8, 0.2, hi * 10 + f);
+            g.blob(fp.x + (rand() - 0.5) * 0.03, fp.y + 0.065, fp.z + (rand() - 0.5) * 0.02, 0.022, pick(P.boxFlowers, rand()), 1, 0.25, hi * 10 + f + 5);
           }
         }
       }
@@ -576,12 +607,15 @@ function buildProp(g: GeoBuilder, p: PropDef, y: number, lamps: THREE.Vector3[],
       break;
     case 'lamp':
       g.kind = KIND_DRY;
-      g.cylinder(0, 0, 0, 0.035, 0.08, P.iron, 6);
-      g.cylinder(0, 0, 0, 0.018, 0.78, P.iron, 6);
-      g.block(0, 0.78, 0, 0.1, 0.13, 0.1, P.lantern);
-      g.cylinder(0, 0.91, 0, 0.075, 0.05, P.iron, 4, P.iron, 0.01);
+      g.cylinder(0, 0, 0, 0.05, 0.12, P.lampPost, 8);
+      g.cylinder(0, 0.12, 0, 0.026, 0.72, P.lampPost, 6);
+      g.cylinder(0, 0.82, 0, 0.05, 0.04, P.lampPost, 6);
+      g.block(0, 0.86, 0, 0.13, 0.16, 0.13, P.lantern);
+      for (const [cx, cz] of [[-0.065, -0.065], [0.065, -0.065], [-0.065, 0.065], [0.065, 0.065]]) g.block(cx, 0.86, cz, 0.018, 0.16, 0.018, P.lampPost);
+      g.cylinder(0, 1.02, 0, 0.1, 0.07, P.lampPost, 4, P.lampPost, 0.01);
+      g.blob(0, 1.105, 0, 0.022, P.lampPost, 1, 0, 2);
       g.setMatrix(null);
-      lamps.push(new THREE.Vector3(x, y + 0.845 * s, z));
+      lamps.push(new THREE.Vector3(x, y + 0.94 * s, z));
       break;
     case 'bollard':
       g.cylinder(0, 0, 0, 0.05, 0.16, P.iron, 7, '#5a5d63', 0.04);
@@ -593,18 +627,23 @@ function buildProp(g: GeoBuilder, p: PropDef, y: number, lamps: THREE.Vector3[],
       g.block(0.17, 0, 0, 0.03, 0.12, 0.12, P.iron);
       break;
     case 'tree': {
-      g.cylinder(0, 0, 0, 0.05, 0.42, P.woodDark, 6, P.woodDark, 0.035);
+      // A round village tree: a forked trunk under a cluster of soft canopy puffs.
+      g.cylinder(0, 0, 0, 0.055, 0.5, P.woodDark, 7, P.woodDark, 0.04);
+      g.cylinder(0.04, 0.32, 0.02, 0.025, 0.22, P.woodDark, 5, P.woodDark, 0.018);
       g.kind = KIND_BLOOM;
-      const leaf = p.colour ?? pick(P.leaf, rand());
-      g.blob(0, 0.62, 0, 0.3, leaf, 0.9, 0.22, Math.floor(rand() * 1e6));
-      g.blob(0.12, 0.5, 0.08, 0.2, new THREE.Color(leaf).multiplyScalar(0.92), 0.9, 0.2, Math.floor(rand() * 1e6));
-      g.blob(-0.1, 0.78, -0.05, 0.18, new THREE.Color(leaf).multiplyScalar(1.06), 0.9, 0.2, Math.floor(rand() * 1e6));
+      const leaf = new THREE.Color(p.colour ?? pick(P.tree, rand()));
+      const seed = Math.floor(rand() * 1e6);
+      g.puff(0, 0.74, 0, 0.32, leaf, 0.92, 0.16, seed);
+      g.puff(0.17, 0.62, 0.1, 0.22, leaf.clone().multiplyScalar(0.92), 0.95, 0.14, seed + 1);
+      g.puff(-0.16, 0.66, -0.06, 0.21, leaf.clone().multiplyScalar(0.96), 0.95, 0.14, seed + 2);
+      g.puff(-0.04, 0.95, 0.06, 0.2, leaf.clone().multiplyScalar(1.08), 0.95, 0.14, seed + 3);
+      g.puff(0.06, 0.66, -0.17, 0.18, leaf.clone().multiplyScalar(0.9), 0.95, 0.14, seed + 4);
       break;
     }
     case 'bush':
       g.kind = KIND_BLOOM;
-      g.blob(0, 0.1, 0, 0.16, p.colour ?? pick(P.leaf, rand()), 0.75, 0.2, Math.floor(rand() * 1e6));
-      if (rand() < 0.7) g.blob(0.06, 0.18, 0.05, 0.05, pick(P.flowers, rand()), 1, 0.1, 3);
+      g.puff(0, 0.11, 0, 0.16, p.colour ?? pick(P.tree, rand()), 0.78, 0.18, Math.floor(rand() * 1e6), 1);
+      if (rand() < 0.7) g.blob(0.06, 0.2, 0.05, 0.04, pick(P.flowers, rand()), 1, 0.1, 3);
       break;
     case 'flowerbed': {
       g.box(-0.3, 0, -0.12, 0.3, 0.1, 0.12, P.stoneDark, { top: '#6b5340' });

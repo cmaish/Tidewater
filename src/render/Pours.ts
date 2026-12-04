@@ -5,7 +5,7 @@ import { COMMON_GLSL, type GlobalUniforms } from './worldMaterial';
 
 const ROWS = 14;
 const GRAVITY = 9.8;
-const MAX_DROPS = 160;
+const MAX_DROPS = 320;
 
 /**
  * Water pouring through open gates and over weirs: a curved, streaky sheet from the lip down to the water below,
@@ -87,11 +87,14 @@ void main() {
   float streak = smoothstep(0.35, 0.85, s * 0.65 + s2 * 0.45);
   float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
   // Lower down the sheet breaks into white water.
-  float white = smoothstep(0.45, 1.0, vUv.y) * 0.6 + streak * 0.45;
-  vec3 col = mix(uShallow * 1.05, vec3(0.96, 0.99, 1.0), clamp(white, 0.0, 1.0));
-  col *= 0.75 + 0.35 * max(uSunDir.y, 0.2);
-  col += uSunColor * pow(streak, 3.0) * 0.18;
-  float a = (0.45 + 0.4 * streak) * edge * clamp(vAmt, 0.0, 1.0);
+  float white = 0.25 + smoothstep(0.2, 0.85, vUv.y) * 0.65 + streak * 0.5;
+  vec3 col = mix(uShallow * 1.08, vec3(0.97, 0.995, 1.0), clamp(white, 0.0, 1.0));
+  col *= 0.8 + 0.3 * max(uSunDir.y, 0.2);
+  col += uSunColor * pow(streak, 3.0) * 0.2;
+  // Ragged, foamy edges lower down.
+  float rag = twNoise(vec2(vUv.x * 14.0, vUv.y * 6.0 - uTime * 4.0));
+  edge *= smoothstep(0.0, 0.25, edge + (rag - 0.5) * 0.4 * vUv.y);
+  float a = (0.62 + 0.36 * streak) * edge * clamp(vAmt * 1.2, 0.0, 1.0);
   a *= smoothstep(0.0, 0.06, vUv.y);
   gl_FragColor = vec4(col, a);
 }`,
@@ -119,7 +122,7 @@ varying float vLife;
 void main() {
   vLife = aLife;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = aLife > 0.0 ? uPixel * (2.0 + aLife * 4.0) : 0.0;
+  gl_PointSize = aLife > 0.0 ? uPixel * (3.0 + aLife * 8.0) : 0.0;
 }`,
         fragmentShader: /* glsl */ `
 uniform vec3 uSunColor;
@@ -127,7 +130,7 @@ varying float vLife;
 void main() {
   float r = length(gl_PointCoord * 2.0 - 1.0);
   if (r > 1.0) discard;
-  gl_FragColor = vec4(mix(vec3(0.85, 0.95, 0.97), uSunColor, 0.25), smoothstep(1.0, 0.3, r) * min(1.0, vLife * 2.5) * 0.85);
+  gl_FragColor = vec4(mix(vec3(0.94, 0.98, 1.0), uSunColor, 0.2), smoothstep(1.0, 0.2, r) * min(1.0, vLife * 2.5) * 0.9);
 }`,
       }),
     );
@@ -206,14 +209,14 @@ void main() {
       const landX = 0.02 + v0 * tFall;
       const land = start.clone().addScaledVector(n, landX + 0.12);
       if (impactSlot < MAX_RIPPLES - 2) {
-        view.setImpact(impactSlot++, land.x + view.origin[0], land.z + view.origin[1], 0.25 + 0.35 * amt + gv.width * 0.2, Math.min(1, amt * 1.3));
+        view.setImpact(impactSlot++, land.x + view.origin[0], land.z + view.origin[1], 0.35 + 0.5 * amt + gv.width * 0.25, Math.min(1, amt * 1.6));
       }
       this.rippleTimer[k] -= dt;
       if (this.rippleTimer[k] <= 0) {
         view.addRipple(land.x + view.origin[0], land.z + view.origin[1], 0.35 * amt, time);
         this.rippleTimer[k] = 0.35 + Math.random() * 0.3;
       }
-      this.dropTimer[k] -= dt * (4 + amt * 30) * Math.min(1, drop * 2 + 0.2);
+      this.dropTimer[k] -= dt * (6 + amt * 55) * Math.min(1, drop * 2 + 0.25);
       while (this.dropTimer[k] <= 0) {
         this.dropTimer[k] += 1;
         this.spawnDrop(land, along, n, width, amt, ld);

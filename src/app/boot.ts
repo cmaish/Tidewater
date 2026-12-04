@@ -7,6 +7,7 @@ import { Progress } from '../game/Progress';
 import { Gestures } from '../input/Gestures';
 import { DistrictView } from '../render/DistrictView';
 import { Life } from '../render/Life';
+import { Motes } from '../render/Motes';
 import { Stage } from '../render/Stage';
 import { LETTERS } from '../story/letters';
 import { EndCard, LetterView, Menu, TitleScreen } from '../ui/Screens';
@@ -44,6 +45,9 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     v.group.add(life.group);
     return life;
   });
+
+  const motes = new Motes(stage.global);
+  stage.scene.add(motes.points);
 
   const main = views[0];
   const mainLife = lives[0]!;
@@ -149,6 +153,7 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     const time = stage.global.uTime.value;
     lives.forEach((l) => l?.update(dt, time));
     for (const v of views) v.update(dt, stage.dpr, stage.rig.zoom, stage.sky.lantern);
+    motes.update(stage.rig.target, stage.dpr);
     audio.update(dt, { gulls: play.gullsOut });
   });
   new Gestures(canvas, stage.rig, {
@@ -182,12 +187,19 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
         for (let i = 0; i < 2000 && g.busy; i++) g.update(1 / 30);
       }
     },
+    /** Solve every beat instantly (no finale). */
     finish(stopBeforeLast = false) {
+      const prev = play.onDistrictSolved;
+      play.onDistrictSolved = () => {};
       play.skipToEnd(stopBeforeLast);
+      play.onDistrictSolved = prev;
     },
     /** Jump straight to the restored evening (as on a return visit). */
     evening() {
+      const prev = play.onDistrictSolved;
+      play.onDistrictSolved = () => {};
       play.skipToEnd(false);
+      play.onDistrictSolved = prev;
       finale.restoreInstant();
       lives.forEach((l) => l?.update(0, 0));
     },

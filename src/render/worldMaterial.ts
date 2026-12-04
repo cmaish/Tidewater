@@ -14,6 +14,8 @@ export interface GlobalUniforms {
   uSkyTop: { value: THREE.Color };
   uSkyHorizon: { value: THREE.Color };
   uLantern: { value: number };
+  /** Device pixels per world unit on screen (for sprites sized in world units). */
+  uPxPerUnit: { value: number };
 }
 
 /** Uniforms for one district: where its grid is, and the live state of its basins. */
@@ -42,6 +44,7 @@ export function makeGlobalUniforms(): GlobalUniforms {
     uSkyTop: { value: new THREE.Color('#bcd8e0') },
     uSkyHorizon: { value: new THREE.Color('#f6e7cf') },
     uLantern: { value: 0 },
+    uPxPerUnit: { value: 40 },
   };
 }
 
@@ -156,10 +159,18 @@ varying float vTwGlow;` : ''}`,
   if (aExtra.y > 0.5 && aExtra.y < 1.5) {
     transformed.y += G.x;
   } else if (aExtra.y > 1.5) {
-    vec2 rel = transformed.xz - aExtra.zw;
+    // The hand wheel turns in the plane of the gate: (x, y) for a gate across x, (z, y) for one across z.
     float c = cos(G.y), s = sin(G.y);
-    transformed.xz = aExtra.zw + vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
-    objectNormal.xz = vec2(c * objectNormal.x - s * objectNormal.z, s * objectNormal.x + c * objectNormal.z);
+    vec2 pivot = vec2(aExtra.z, abs(aExtra.w));
+    if (aExtra.w > 0.0) {
+      vec2 rel = transformed.xy - pivot;
+      transformed.xy = pivot + vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+      objectNormal.xy = vec2(c * objectNormal.x - s * objectNormal.y, s * objectNormal.x + c * objectNormal.y);
+    } else {
+      vec2 rel = transformed.zy - pivot;
+      transformed.zy = pivot + vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+      objectNormal.zy = vec2(c * objectNormal.z - s * objectNormal.y, s * objectNormal.z + c * objectNormal.y);
+    }
   }
 }`
           : houses
@@ -220,6 +231,8 @@ float twDepth;`,
   twLevel = -1e4;
   twDepth = 0.0;
   vec3 col = diffuseColor.rgb;
+  float twIvy = 0.0;
+  vec3 twIvyCol = vec3(0.0);
   if (kind > 0.5 && kind < 1.5) {
     // Earth strata in the cut-away: depth below this column's surface picks the layer.
     float below = vTwParams.y - vTwWorld.y;
@@ -241,19 +254,91 @@ float twDepth;`,
     s = mix(s, s * 1.25, peb * 0.6);
     col = s;
   }
-  if (kind > 3.5 && abs(N.y) < 0.5) {
-    // Ashlar: courses of dressed blocks, staggered, each a slightly different tone, with soft mortar joints.
+  float restoreHere = bt >= 0 ? uBeat[bt].x : 1.0;
+  if (kind > 3.5 && kind < 4.5 && abs(N.y) < 0.5) {
+    // Ashlar: courses of dressed sandstone blocks, staggered, each its own tone, bevelled, with mortar joints.
     float u = abs(N.x) > 0.5 ? vTwWorld.z : vTwWorld.x;
     float v = vTwWorld.y;
-    float course = floor(v / 0.19);
-    float uu = u / 0.42 + mod(course, 2.0) * 0.5;
+    const float CH = 0.118;
+    const float BW = 0.29;
+    float course = floor(v / CH);
+    float uu = u / BW + mod(course, 2.0) * 0.5;
     vec2 blk = vec2(floor(uu), course);
-    vec2 f = vec2(fract(uu) * 0.42, fract(v / 0.19) * 0.19);
-    float joint = min(min(f.x, 0.42 - f.x), min(f.y, 0.19 - f.y));
-    float mortar = 1.0 - smoothstep(0.004, 0.014, joint);
+    vec2 f = vec2(fract(uu) * BW, fract(v / CH) * CH);
+    float joint = min(min(f.x, BW - f.x), min(f.y, CH - f.y));
+    float mortar = 1.0 - smoothstep(0.003, 0.010, joint);
     float tone = twHash(blk + floor(vTwWorld.xz * 0.1) * 3.1);
-    col *= 0.93 + tone * 0.12;
-    col = mix(col, col * 0.72, mortar * 0.8);
+    float tone2 = twHash(blk * 1.7 + 11.0);
+    col *= 0.84 + tone * 0.22;
+    col = mix(col, col * vec3(1.08, 0.98, 0.86), step(0.82, tone2) * 0.6);
+    col = mix(col, col * vec3(0.9, 0.92, 0.95), step(tone2, 0.1) * 0.5);
+    // Light from above catches each block's upper arris; its lower edge sits in shadow.
+    float upper = 1.0 - smoothstep(0.0, 0.022, CH - f.y);
+    float lower = 1.0 - smoothstep(0.0, 0.018, f.y);
+    col *= 1.0 + upper * 0.14 - lower * 0.12;
+    // Surface grain and weathering streaks running down from the coping.
+    col *= 0.94 + 0.1 * twNoise(vec2(u, v) * 14.0);
+    float below = vTwParams.y - v;
+    float streak = twNoise(vec2(u * 6.0, 0.5)) * smoothstep(0.0, 0.6, below);
+    col *= 1.0 - streak * 0.08;
+    col = mix(col, col * 0.6, mortar * 0.85);
+    // Ivy spilling down from the top of the wall in clumps; fuller once the street is restored.
+    float clump = smoothstep(0.36, 0.56, twNoise(vec2(u * 0.45 + 5.0, 1.3 + vTwParams.y * 0.37)));
+    float tongue = twNoise(vec2(u * 2.2, 7.0));
+    float hang = clump * (0.16 + 1.1 * tongue * tongue + 0.3 * twNoise(vec2(u * 0.7, 3.0))) * mix(0.65, 1.0, restoreHere);
+    float leafN = twNoise(vec2(u, v) * 19.0);
+    float ivy = smoothstep(0.0, 0.035, hang - below + (leafN - 0.5) * 0.16) * step(-0.08, below);
+    vec2 lc = floor(vec2(u, v) * 30.0);
+    float lt = twHash(lc + 0.5);
+    vec3 ivyCol = mix(vec3(0.25, 0.37, 0.16), vec3(0.47, 0.6, 0.27), lt);
+    ivyCol *= 0.85 + 0.3 * smoothstep(-0.05, 0.2, -below + hang * 0.4);
+    twIvy = ivy * step(0.18, lt + leafN * 0.3);
+    twIvyCol = ivyCol;
+  }
+  if (kind > 4.5 && kind < 5.5 && N.y > 0.2) {
+    // Roof tiles: level courses, each tile a slightly different fired colour, a shadow under every course.
+    vec3 T = normalize(vec3(-N.z, 0.0, N.x) + vec3(1e-4, 0.0, 0.0));
+    float u = dot(vTwWorld, T);
+    float v = vTwWorld.y / 0.043;
+    float course = floor(v);
+    float fv = fract(v);
+    float uu = u / 0.07 + mod(course, 2.0) * 0.5;
+    float fu = fract(uu);
+    float id = twHash(vec2(floor(uu), course) + floor(vTwWorld.xz * 0.5) * 7.0);
+    col *= 0.86 + id * 0.22;
+    col *= mix(0.7, 1.0, smoothstep(0.0, 0.4, fv));
+    col *= 1.0 + 0.1 * smoothstep(0.8, 1.0, fv);
+    col *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.1, min(fu, 1.0 - fu)));
+    col = mix(col, col * vec3(0.86, 0.92, 0.8), smoothstep(0.55, 0.85, twFbm(vTwWorld.xz * 2.7)) * 0.35);
+  }
+  float tiling = floor(fract(kind) * 100.0 + 0.5);
+  if (tiling > 1.5 && N.y > 0.9) {
+    // Laid surfaces: joints between flags, rounded setts for cobbles, boards for planks.
+    vec2 q = vTwWorld.xz - uGridOrigin;
+    if (tiling > 3.5) {
+      float f = fract(q.x * tiling);
+      float j = min(f, 1.0 - f);
+      col *= mix(0.72, 1.0, smoothstep(0.0, 0.06, j));
+      col *= 0.94 + 0.1 * twNoise(vec2(q.x * tiling, q.y * 9.0));
+    } else if (tiling > 2.5) {
+      // Setts: three per cell each way, split again into small stones with a soft dome.
+      vec2 g2 = q * 6.0;
+      vec2 cid = floor(g2 + vec2(0.0, mod(floor(g2.x), 2.0) * 0.5));
+      vec2 f = fract(g2 + vec2(0.0, mod(floor(g2.x), 2.0) * 0.5)) - 0.5;
+      float dome = 1.0 - dot(f, f) * 1.6;
+      col *= mix(0.68, 1.0, smoothstep(0.0, 0.25, dome)) * (0.92 + 0.14 * twHash(cid));
+    } else {
+      vec2 f = fract(q * tiling);
+      float j = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+      col *= mix(0.84, 1.0, smoothstep(0.0, 0.025, j));
+      col *= 0.96 + 0.08 * twFbm(q * 3.0);
+    }
+  }
+  if (kind < 0.5 && abs(N.y) < 0.5) {
+    // Plaster: a gentle mottle, and contact shadow where the wall meets the ground.
+    col *= 0.95 + 0.08 * twFbm(vec2(vTwWorld.x + vTwWorld.z, vTwWorld.y) * 2.2);
+    float aoH = vTwWorld.y - vTwParams.y;
+    if (aoH > -0.001) col *= mix(0.8, 1.0, smoothstep(0.0, 0.3, aoH));
   }
   if (bi >= 0) {
     vec4 B = uBasin[bi];
@@ -285,12 +370,14 @@ float twDepth;`,
     }
   }
   // Faded until the beat that owns this area is restored.
-  float restore = bt >= 0 ? uBeat[bt].x : 1.0;
+  float restore = restoreHere;
   float bloom = kind > 2.5 && kind < 3.5 ? 1.0 : 0.0;
   float grey = dot(col, vec3(0.299, 0.587, 0.114));
-  float keep = mix(0.62, 1.0, restore);
-  keep = mix(keep, mix(0.3, 1.12, restore), bloom);
-  col = mix(vec3(grey), col, keep) * mix(0.93, 1.0, restore);
+  float keep = mix(0.78, 1.0, restore);
+  keep = mix(keep, mix(0.62, 1.12, restore), bloom);
+  col = mix(vec3(grey), col, keep) * mix(0.95, 1.0, restore);
+  // Ivy sits over the grading: always green, a little brighter once the street is restored.
+  col = mix(col, twIvyCol * mix(0.85, 1.05, restore) * (1.0 - twWet * 0.35), twIvy);
   diffuseColor.rgb = col;
 }`,
       )

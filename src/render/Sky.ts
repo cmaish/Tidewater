@@ -28,17 +28,17 @@ interface DayKey {
 const KEYS: DayKey[] = [
   {
     t: 0, sunAz: 68, sunEl: 24, sun: '#ffe0bd', sunI: 2.5, hemiSky: '#d3e2ea', hemiGround: '#b39878', hemiI: 1.45,
-    skyTop: '#c9dde6', skyHorizon: '#f9e6d2', bgTop: '#e3ebe8', bgBottom: '#eddcc6', shallow: '#99d6c8', deep: '#2f6b80',
+    skyTop: '#c9e2e6', skyHorizon: '#f9e9d6', bgTop: '#f1e8db', bgBottom: '#eadbc6', shallow: '#8ee0d6', deep: '#2f8f9f',
     grade: '#fff7ef', lantern: 0, bloom: 0.14, exposure: 1.02,
   },
   {
     t: 0.4, sunAz: 18, sunEl: 52, sun: '#fff6e8', sunI: 2.9, hemiSky: '#d6e6ef', hemiGround: '#b8a284', hemiI: 1.5,
-    skyTop: '#bcd9e6', skyHorizon: '#f2ece0', bgTop: '#e5eeee', bgBottom: '#efe2cf', shallow: '#8fd5c6', deep: '#286582',
+    skyTop: '#bfe0e6', skyHorizon: '#f4eee2', bgTop: '#f0e9de', bgBottom: '#ecdecb', shallow: '#86ddd3', deep: '#2a8a9c',
     grade: '#ffffff', lantern: 0, bloom: 0.12, exposure: 1.0,
   },
   {
     t: 0.75, sunAz: -30, sunEl: 32, sun: '#ffd9a8', sunI: 2.6, hemiSky: '#d9d9e2', hemiGround: '#b0896a', hemiI: 1.35,
-    skyTop: '#c6cfe0', skyHorizon: '#f8d9b5', bgTop: '#e6e2e4', bgBottom: '#efd5b8', shallow: '#94cfbf', deep: '#2b5e7a',
+    skyTop: '#c6d6e0', skyHorizon: '#f8dcb8', bgTop: '#efe3d6', bgBottom: '#edd3b6', shallow: '#8ad6c8', deep: '#2b7488',
     grade: '#fff1e2', lantern: 0.1, bloom: 0.2, exposure: 1.0,
   },
   {

@@ -106,6 +106,29 @@ varying float vSide;
 varying float vLevel;
 varying float vWavy;
 
+vec2 twHash2(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+
+// Distance to the nearest cell edge of an animated Voronoi pattern: thin bright lines where sunlight is focused.
+float twWeb(vec2 p, float t) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = twHash2(i + g);
+      o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+      float d = length(g + o - f);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+  }
+  return d2 - d1;
+}
+
 float surfaceHeight(vec2 p) {
   float t = uTime;
   float v = 0.0;
@@ -160,13 +183,31 @@ void main() {
   vec3 wallRefl = vec3(0.62, 0.55, 0.46) * (0.55 + 0.45 * uSunColor);
   sky = mix(sky, wallRefl, (1.0 - smoothstep(0.0, 0.45, shore)) * 0.45);
   float ndv = max(dot(N, V), 0.0);
-  float fres = 0.1 + 0.55 * pow(1.0 - ndv, 3.0);
+  float fres = 0.08 + 0.45 * pow(1.0 - ndv, 3.0);
   vec3 col = mix(body, sky, fres);
-  float alpha = mix(0.28, 0.82, deep) + fres * 0.25;
+  float alpha = mix(0.5, 0.9, deep) + fres * 0.2;
+  // Caustic web: drifting light lines, warped by slow noise so they wander, anti-aliased by their footprint
+  // and faded out where the pattern is too fine to resolve (zoomed far out).
+  vec2 wp = p * 1.2 + N.xz * 2.5;
+  wp += (vec2(twNoise(p * 0.8 + uTime * 0.07), twNoise(p * 0.8 + 5.3 - uTime * 0.06)) - 0.5) * 0.9;
+  float fw = max(fwidth(wp.x), fwidth(wp.y));
+  float web = twWeb(wp + vec2(uTime * 0.04, -uTime * 0.025), uTime * 0.5);
+  float web2 = twWeb(wp * 1.9 + vec2(3.1, 1.7) - vec2(uTime * 0.035, uTime * 0.05), uTime * 0.65 + 2.0);
+  float lw = 0.045 + fw * 1.2;
+  float lines = smoothstep(lw, lw * 0.15, web) * 0.8 + smoothstep(lw * 0.8, 0.0, web2) * 0.3;
+  lines *= 1.0 - smoothstep(0.1, 0.3, fw);
+  lines *= (0.5 + 0.5 * smoothstep(0.0, 0.3, vDepth)) * (0.75 + 0.25 * clamp(uSunDir.y * 2.0, 0.0, 1.0)) * (1.0 - uLantern * 0.55);
+  col = mix(col, vec3(0.93, 1.0, 0.98) * (0.82 + 0.18 * uSunColor), clamp(lines, 0.0, 1.0) * 0.55);
+  alpha = min(1.0, alpha + lines * 0.2);
   // Sun glints: a soft sheen and a sparkle.
   float sd = max(dot(R, normalize(uSunDir)), 0.0);
   float sparkle = smoothstep(0.62, 0.9, twNoise(p * 26.0 + uTime * vec2(1.3, -0.9)));
-  vec3 glint = uSunColor * (pow(sd, 24.0) * 0.22 + pow(sd, 260.0) * 2.4 * (0.4 + sparkle));
+  // Tiny star glints scattered over the surface, twinkling.
+  vec2 sc = floor(p * 11.0);
+  float sh = twHash(sc + floor(uTime * 1.3) * 0.37);
+  vec2 sf = fract(p * 11.0) - 0.5;
+  float star = step(0.965, sh) * smoothstep(0.16, 0.0, length(sf)) * (0.5 + 0.5 * sin(uTime * 6.0 + sh * 40.0));
+  vec3 glint = uSunColor * (pow(sd, 24.0) * 0.22 + pow(sd, 260.0) * 2.4 * (0.4 + sparkle) + star * 0.9 * (1.0 - uLantern * 0.6));
   col += glint;
   alpha = min(1.0, alpha + length(glint) * 0.3);
   // Soft foam where the water meets walls, and where pours land.

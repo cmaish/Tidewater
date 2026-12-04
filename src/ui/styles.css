@@ -57,60 +57,68 @@ html, body {
 
 .hud-place {
   position: absolute;
-  top: calc(var(--safe-top) + 14px);
-  left: calc(var(--safe-left) + 18px);
-  right: calc(var(--safe-right) + 80px);
-  text-shadow: 0 1px 0 rgba(255, 250, 240, 0.7), 0 0 12px rgba(255, 250, 240, 0.8);
+  top: calc(var(--safe-top) + 16px);
+  left: calc(var(--safe-left) + 20px);
+  right: calc(var(--safe-right) + 84px);
+  text-shadow: 0 1px 0 rgba(255, 250, 240, 0.7), 0 0 14px rgba(255, 248, 236, 0.9);
 }
-.hud-district { font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft); font-weight: 600; }
-.hud-beat { font-size: 27px; font-weight: 600; line-height: 1.1; margin-top: 2px; }
+.hud-district { font-size: 14px; letter-spacing: 0.26em; text-transform: uppercase; color: #6d6158; font-weight: 500; }
+.hud-beat { font-size: 36px; font-weight: 600; line-height: 1.05; margin-top: 4px; color: #3a322c; letter-spacing: 0.005em; }
 .hud-caption {
-  font-style: italic; font-size: 18px; line-height: 1.25; max-width: 21em; margin-top: 4px;
+  font-style: italic; font-size: 20px; line-height: 1.3; max-width: 19em; margin-top: 6px; color: #3f3731;
   opacity: 0; transform: translateY(-4px); transition: opacity 1.2s ease, transform 1.2s ease;
 }
 .hud-caption.show { opacity: 1; transform: none; }
-.hud-dots { display: flex; gap: 7px; margin-top: 8px; }
-.hud-dots span { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink-soft); opacity: 0.6; }
-.hud-dots span.done { background: var(--sea); border-color: var(--sea); opacity: 0.9; }
-.hud-dots span.now { border-color: var(--ink); opacity: 1; }
+.hud-dots { display: flex; gap: 9px; margin-top: 12px; }
+.hud-dots span { width: 9px; height: 9px; border-radius: 50%; border: 1.6px solid #8a7d71; opacity: 0.75; }
+.hud-dots span.done { background: #8a7d71; border-color: #8a7d71; opacity: 0.85; }
+.hud-dots span.now { border-color: #3f3731; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 248, 236, 0.6); }
+
+/* Frosted glass: a translucent pebble with a bright rim and a soft drop shadow. */
+.glass {
+  background:
+    radial-gradient(120% 90% at 30% 20%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 60%),
+    rgba(246, 240, 231, 0.5) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: 0 10px 26px rgba(70, 52, 36, 0.22), 0 2px 4px rgba(70, 52, 36, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(150, 125, 100, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+}
 
 .hud-menu {
-  position: absolute; top: calc(var(--safe-top) + 10px); right: calc(var(--safe-right) + 10px);
-  width: 52px; height: 52px; border-radius: 50%; padding: 10px; opacity: 0.75;
+  position: absolute; top: calc(var(--safe-top) + 12px); right: calc(var(--safe-right) + 14px);
+  width: 56px; height: 56px; border-radius: 50%; padding: 13px; color: #4a4038 !important;
 }
 .hud-menu svg { width: 100%; height: 100%; }
 
 .hud-bar {
-  position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 18px);
+  position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 22px);
   display: flex; justify-content: space-between; padding: 0 calc(var(--safe-right) + 22px) 0 calc(var(--safe-left) + 22px);
   pointer-events: none;
 }
 .hud-btn {
-  width: 70px; height: 70px; border-radius: 50%;
-  background: rgba(248, 242, 230, 0.86) !important;
-  box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), inset 0 -2px 0 rgba(120, 100, 80, 0.12);
+  width: 78px; height: 78px; border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   transition: transform 0.15s ease, opacity 0.4s ease;
 }
-.hud-btn svg { width: 32px; height: 32px; }
-.hud-btn span { font-size: 12px; letter-spacing: 0.08em; margin-top: -1px; color: var(--ink-soft); }
-.hud-btn:disabled { opacity: 0.35; }
+.hud-btn svg { width: 34px; height: 34px; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6)); }
+.hud-btn span { font-size: 15px; letter-spacing: 0.04em; margin-top: 1px; color: #6d6158; }
+.hud-btn:disabled { opacity: 0.55; }
+.hud-btn:disabled svg { filter: grayscale(0.6); }
 .hud-btn.pressed { animation: press 0.3s ease; }
-.hud-hint svg { color: #c9873b; }
-.hud-rewind svg { color: var(--sea); }
+.hud-hint svg, .hud-rewind svg { color: #c49a52; }
 .hud-rewind.nudge { animation: nudge 1.6s ease-in-out infinite; }
 @keyframes press { 40% { transform: scale(0.9); } }
 @keyframes nudge {
-  0%, 100% { box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), 0 0 0 0 rgba(79, 143, 151, 0.0); }
-  50% { box-shadow: 0 6px 18px rgba(60, 50, 40, 0.18), 0 0 0 10px rgba(79, 143, 151, 0.28); }
+  0%, 100% { box-shadow: 0 10px 26px rgba(70, 52, 36, 0.22), 0 0 0 0 rgba(196, 154, 82, 0.0); }
+  50% { box-shadow: 0 10px 26px rgba(70, 52, 36, 0.22), 0 0 0 12px rgba(196, 154, 82, 0.3); }
 }
 
 .hud-toast {
-  position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 112px);
+  position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 122px);
   transform: translate(-50%, 8px); opacity: 0; transition: opacity 0.8s ease, transform 0.8s ease;
-  background: rgba(248, 242, 230, 0.9); padding: 10px 18px; border-radius: 22px; font-size: 19px; font-style: italic;
-  box-shadow: 0 6px 18px rgba(60, 50, 40, 0.15); max-width: 86vw; text-align: center; pointer-events: none;
+  padding: 9px 20px; border-radius: 24px; font-size: 19px; font-style: italic; color: #3f3731;
+  max-width: 86vw; text-align: center; pointer-events: none;
 }
 .hud-toast.show { opacity: 1; transform: translate(-50%, 0); }
 

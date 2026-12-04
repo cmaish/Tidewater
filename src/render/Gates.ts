@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CompiledDistrict } from '../data/compile';
 import { edgeCentre, edgeKey, type DioramaBuild } from './Diorama';
-import { GeoBuilder, KIND_SURFACE } from './geometry';
+import { GeoBuilder, KIND_SURFACE, hash2 } from './geometry';
 import { P } from './palette';
 import { MAX_GATES, makeWorldMaterial, type DistrictUniforms, type GateUniforms, type GlobalUniforms } from './worldMaterial';
 
@@ -38,6 +38,10 @@ export class Gates {
   readonly markers: THREE.Points;
   private markerPos: Float32Array;
   private markerState: Float32Array;
+  private markerSize: Float32Array;
+  private ringCentre: THREE.Vector3[] = [];
+  private ringRadius: number[] = [];
+  private markerUniforms = { uPixel: { value: 1 } };
 
   constructor(cd: CompiledDistrict, dio: DioramaBuild, global: GlobalUniforms, district: DistrictUniforms) {
     const g = new GeoBuilder();
@@ -70,53 +74,91 @@ export class Gates {
         // Weir: a dressed stone lip at the sill.
         g.extra = [0, 0, 0, 0];
         boxE(-hw, hw, c.sill - 0.06, c.sill, -0.1, 0.1, P.stoneCap);
+        this.ringCentre.push(mouth.clone());
+        this.ringRadius.push(0);
         this.gates.push({ conn, id: c.id, anchor: mouth.clone(), mouth, normal, width, sill: c.sill, top, lift: 0, shown: 1, target: 1, wheel: 0, highlight: 0, shimmer: 0, isGate });
         return;
       }
       const lift = top - c.sill + 0.06;
       // The panel slides up through the lintel when open, like a guillotine.
-      const postTop = top + 0.34;
-      // Frame (static): two posts and a lintel high enough to take the raised panel.
+      const postTop = top + 0.42;
+      // Frame (static): two stout timber posts and a double lintel high enough to take the raised panel.
       g.extra = [index, 0, 0, 0];
-      const post = new THREE.Color(P.wood).multiplyScalar(0.95);
-      boxE(-hw - 0.09, -hw, info.bottom, postTop, -0.09, 0.09, post, P.woodDark);
-      boxE(hw, hw + 0.09, info.bottom, postTop, -0.09, 0.09, post, P.woodDark);
-      boxE(-hw - 0.12, hw + 0.12, postTop, postTop + 0.08, -0.1, 0.1, P.woodDark, P.wood);
-      // Panel (lifts): painted planks with iron straps, and the threaded rod.
+      g.ground = -100;
+      const post = new THREE.Color(P.gatePost);
+      const postCap = post.clone().multiplyScalar(1.2);
+      boxE(-hw - 0.11, -hw, info.bottom, postTop + 0.04, -0.1, 0.1, post, postCap);
+      boxE(hw, hw + 0.11, info.bottom, postTop + 0.04, -0.1, 0.1, post, postCap);
+      boxE(-hw - 0.15, hw + 0.15, postTop - 0.03, postTop + 0.05, -0.11, 0.11, post.clone().multiplyScalar(0.85), postCap);
+      boxE(-hw - 0.13, hw + 0.13, top + 0.02, top + 0.08, -0.105, 0.105, post.clone().multiplyScalar(0.9), postCap);
+      // Iron caps on the posts.
+      boxE(-hw - 0.12, -hw - 0.0, postTop + 0.04, postTop + 0.07, -0.11, 0.11, P.iron);
+      boxE(hw, hw + 0.12, postTop + 0.04, postTop + 0.07, -0.11, 0.11, P.iron);
+      // Panel (lifts): vertical planks with iron straps, and the threaded rod.
       g.extra = [index, 1, 0, 0];
       const panelCol = new THREE.Color(P.gate);
-      boxE(-hw + 0.005, hw - 0.005, c.sill - 0.03, top + 0.03, -0.035, 0.035, panelCol, panelCol.clone().multiplyScalar(1.15));
-      for (const yy of [c.sill + (top - c.sill) * 0.25, c.sill + (top - c.sill) * 0.72]) boxE(-hw + 0.01, hw - 0.01, yy, yy + 0.035, -0.045, 0.045, P.iron);
-      boxE(-0.018, 0.018, top + 0.03, postTop + 0.02, -0.018, 0.018, '#8c8f96');
-      // Hand wheel on the lintel (spins).
+      const planks = Math.max(3, Math.round(width / 0.13));
+      for (let k = 0; k < planks; k++) {
+        const a = -hw + 0.005 + ((width - 0.01) * k) / planks;
+        const b = -hw + 0.005 + ((width - 0.01) * (k + 1)) / planks - 0.008;
+        const pc = panelCol.clone().multiplyScalar(0.9 + hash2(conn, k, 5) * 0.2);
+        boxE(a, b, c.sill - 0.03, top + 0.03, -0.035, 0.035, pc, pc.clone().multiplyScalar(1.15));
+      }
+      boxE(-hw + 0.005, hw - 0.005, c.sill - 0.03, top + 0.03, -0.028, 0.028, panelCol.clone().multiplyScalar(0.6));
+      for (const yy of [c.sill + (top - c.sill) * 0.2, c.sill + (top - c.sill) * 0.75]) boxE(-hw + 0.01, hw - 0.01, yy, yy + 0.04, -0.045, 0.045, P.iron);
+      boxE(-0.02, 0.02, top + 0.03, postTop + 0.06, -0.02, 0.02, '#8c8f96');
+      // Hand wheel standing on the lintel, facing along the channel; it spins in its own plane.
       const wx = e.cx;
       const wz = e.cz;
-      g.extra = [index, 2, wx, wz];
-      const wy = postTop + 0.16;
-      g.setMatrix(null);
-      const r = Math.min(0.24, width * 0.36);
-      const segs = 10;
+      const r = Math.min(0.27, width * 0.4);
+      const wy = postTop + 0.07 + r + 0.03;
+      // Pivot for the shader: along-edge coordinate and height; the sign of w says which axis the edge runs on.
+      g.extra = [index, 2, ax ? wx : wz, ax ? wy : -wy];
+      const segs = 14;
+      const rim = new THREE.Color(P.gateWheel);
+      const inPlane = (s: number, yy: number) => (ax ? new THREE.Vector3(wx + s, yy, wz) : new THREE.Vector3(wx, yy, wz + s));
       for (let k = 0; k < segs; k++) {
         const a0 = (k / segs) * Math.PI * 2;
         const a1 = ((k + 1) / segs) * Math.PI * 2;
-        const p0 = new THREE.Vector3(wx + Math.cos(a0) * r, wy, wz + Math.sin(a0) * r);
-        const p1 = new THREE.Vector3(wx + Math.cos(a1) * r, wy, wz + Math.sin(a1) * r);
+        const p0 = inPlane(Math.cos(a0) * r, wy + Math.sin(a0) * r);
+        const p1 = inPlane(Math.cos(a1) * r, wy + Math.sin(a1) * r);
         const mid = p0.clone().add(p1).multiplyScalar(0.5);
-        const len = p0.distanceTo(p1) + 0.02;
-        const m = new THREE.Matrix4().makeTranslation(mid.x, mid.y, mid.z).multiply(new THREE.Matrix4().makeRotationY(-Math.atan2(p1.z - p0.z, p1.x - p0.x)));
+        const len = p0.distanceTo(p1) + 0.012;
+        const ang = (a0 + a1) / 2 + Math.PI / 2;
+        const m = new THREE.Matrix4().makeTranslation(mid.x, mid.y, mid.z);
+        if (ax) m.multiply(new THREE.Matrix4().makeRotationZ(ang));
+        else m.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationZ(-ang));
         g.setMatrix(m);
-        g.box(-len / 2, -0.025, -0.025, len / 2, 0.025, 0.025, P.gateWheel);
+        g.box(-len / 2, -0.026, -0.03, len / 2, 0.026, 0.03, rim);
       }
-      for (let k = 0; k < 3; k++) {
-        const m = new THREE.Matrix4().makeTranslation(wx, wy, wz).multiply(new THREE.Matrix4().makeRotationY((k * Math.PI) / 3));
+      for (let k = 0; k < 4; k++) {
+        const ang = (k * Math.PI) / 4;
+        const m = new THREE.Matrix4().makeTranslation(wx, wy, wz);
+        if (ax) m.multiply(new THREE.Matrix4().makeRotationZ(ang));
+        else m.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationZ(ang));
         g.setMatrix(m);
-        g.box(-r, -0.015, -0.015, r, 0.015, 0.015, P.gateWheel);
+        g.box(-r, -0.014, -0.014, r, 0.014, 0.014, rim.clone().multiplyScalar(0.85));
+      }
+      // Handles on the rim.
+      for (let k = 0; k < 4; k++) {
+        const ang = (k * Math.PI) / 2 + Math.PI / 4;
+        const p0 = inPlane(Math.cos(ang) * (r + 0.05), wy + Math.sin(ang) * (r + 0.05));
+        const m = new THREE.Matrix4().makeTranslation(p0.x, p0.y, p0.z);
+        if (ax) m.multiply(new THREE.Matrix4().makeRotationZ(ang));
+        else m.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationZ(ang));
+        g.setMatrix(m);
+        g.box(-0.045, -0.017, -0.017, 0.045, 0.017, 0.017, P.woodDark);
       }
       g.setMatrix(null);
-      g.cylinder(wx, postTop + 0.08, wz, 0.035, 0.1, P.iron, 6);
-      g.blob(wx, wy + 0.02, wz, 0.045, '#8b5a24', 1, 0.05, 3);
+      g.blob(wx, wy, wz, 0.05, P.brass, 1, 0.05, 3);
+      // Gearbox on the lintel (static).
+      g.extra = [index, 0, 0, 0];
+      boxE(-0.07, 0.07, postTop + 0.05, postTop + 0.13, -0.07, 0.07, P.iron);
+      boxE(-0.03, 0.03, postTop + 0.13, wy, -0.03, 0.03, P.iron);
       g.extra = [0, 0, 0, 0];
       const anchor = new THREE.Vector3(wx, (c.sill + postTop) / 2 + 0.2, wz);
+      this.ringCentre.push(new THREE.Vector3(wx, (Math.max(c.sill, info.bottom) + wy + r) / 2, wz));
+      this.ringRadius.push(Math.max(0.7, (wy + r - Math.max(c.sill, info.bottom)) * 0.54, width * 0.8));
       this.gates.push({
         conn, id: c.id, anchor, mouth, normal, width, sill: c.sill, top, lift,
         shown: c.open ? 1 : 0, target: c.open ? 1 : 0, wheel: 0, highlight: 0, shimmer: 0, isGate,
@@ -127,45 +169,61 @@ export class Gates {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
 
-    // Soft glowing markers above playable gates.
+    // A ring of soft light around each playable gate: faint while it can be turned, sparkling when it is the hint.
     const n = this.gates.length;
     this.markerPos = new Float32Array(n * 3);
     this.markerState = new Float32Array(n * 2);
+    this.markerSize = new Float32Array(n);
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.BufferAttribute(this.markerPos, 3));
     pg.setAttribute('aState', new THREE.BufferAttribute(this.markerState, 2));
+    pg.setAttribute('aSize', new THREE.BufferAttribute(this.markerSize, 1));
     pg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cd.grid.w / 2, 3, cd.grid.d / 2), 100);
     this.markers = new THREE.Points(
       pg,
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        depthTest: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { uTime: global.uTime, uPixel: { value: 1 } },
+        uniforms: { uTime: global.uTime, uUnit: global.uPxPerUnit, ...this.markerUniforms },
         vertexShader: /* glsl */ `
 attribute vec2 aState;
+attribute float aSize;
 uniform float uPixel;
+uniform float uUnit;
 varying vec2 vState;
 void main() {
   vState = aState;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = (aState.x + aState.y) > 0.001 ? uPixel * (38.0 + aState.y * 26.0) : 0.0;
+  gl_PointSize = (aState.x + aState.y) > 0.001 ? min(aSize * 2.0 * uUnit * (1.0 + aState.y * 0.08), 250.0 * uPixel) : 0.0;
 }`,
         fragmentShader: /* glsl */ `
 uniform float uTime;
 varying vec2 vState;
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
+  q.y = -q.y;
   float r = length(q);
-  float pulse = 0.5 + 0.5 * sin(uTime * 2.2);
-  float ring = smoothstep(0.62 + pulse * 0.1, 0.72 + pulse * 0.1, r) * smoothstep(1.0, 0.82, r);
-  float core = smoothstep(0.5, 0.0, r) * 0.25;
-  float a = (ring * 0.55 + core) * vState.x;
-  // The hint shimmer: a brighter ring with sparkles turning around it.
+  if (r > 1.0) discard;
   float ang = atan(q.y, q.x);
-  float sp = pow(max(0.0, sin(ang * 5.0 + uTime * 3.0)), 8.0) * smoothstep(1.0, 0.7, r) * smoothstep(0.45, 0.7, r);
-  a += (ring * 0.9 + sp * 1.2 + core) * vState.y;
+  // Dots around the ring, slowly turning: each a bright core in a small glow.
+  float k = (ang / 6.28318 + 0.5) * 22.0 + uTime * 0.5;
+  float id = floor(k);
+  float du = (fract(k) - 0.5) * 0.2856 * 0.86;
+  float dr = r - 0.86;
+  float dotD = length(vec2(du, dr));
+  float tw = 0.6 + 0.4 * sin(uTime * 3.0 + id * 2.3);
+  float dots = (smoothstep(0.045, 0.012, dotD) + smoothstep(0.11, 0.0, dotD) * 0.35) * tw;
+  float halo = smoothstep(0.1, 0.0, abs(dr)) * 0.22;
+  // Larger four-point sparkles chasing round for the hint.
+  float k2 = (ang / 6.28318 + 0.5) * 5.0 - uTime * 0.35;
+  vec2 sq = vec2((fract(k2) - 0.5) * 1.08, dr);
+  float star = smoothstep(0.012, 0.0, abs(sq.x) * abs(sq.y) * 6.0) * smoothstep(0.16, 0.0, length(sq));
+  float sp = (star + smoothstep(0.06, 0.0, length(sq))) * (0.65 + 0.35 * sin(uTime * 5.0));
+  float inner = smoothstep(0.95, 0.3, r) * 0.08;
+  float a = (dots * 0.6 + halo * 0.5) * vState.x + (dots * 1.3 + halo + sp * 1.5 + inner) * vState.y;
   gl_FragColor = vec4(vec3(1.0, 0.86, 0.58) * a, a);
 }`,
       }),
@@ -202,15 +260,18 @@ void main() {
       const eased = gv.shown * gv.shown * (3 - 2 * gv.shown);
       gv.wheel += (gv.shown - before) * Math.PI * 4;
       this.uniforms.uGate.value[gi].set(eased * gv.lift, gv.wheel, gv.highlight * 0.25, gv.shimmer * 0.6);
-      this.markerPos[k * 3] = gv.anchor.x;
-      this.markerPos[k * 3 + 1] = gv.anchor.y + 0.95;
-      this.markerPos[k * 3 + 2] = gv.anchor.z;
+      const rc = this.ringCentre[k];
+      this.markerPos[k * 3] = rc.x;
+      this.markerPos[k * 3 + 1] = rc.y;
+      this.markerPos[k * 3 + 2] = rc.z;
+      this.markerSize[k] = this.ringRadius[k];
       this.markerState[k * 2] = gv.highlight;
       this.markerState[k * 2 + 1] = gv.shimmer;
       gi++;
     });
     (this.markers.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.markers.geometry.getAttribute('aState') as THREE.BufferAttribute).needsUpdate = true;
-    (this.markers.material as THREE.ShaderMaterial).uniforms.uPixel.value = pixelRatio;
+    (this.markers.geometry.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
+    this.markerUniforms.uPixel.value = pixelRatio;
   }
 }

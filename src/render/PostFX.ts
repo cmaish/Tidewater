@@ -33,12 +33,12 @@ export interface PostParams {
 }
 
 export const defaultPost = (): PostParams => ({
-  focus: 0.47,
-  band: 0.12,
-  falloff: 0.34,
+  focus: 0.5,
+  band: 0.18,
+  falloff: 0.32,
   strength: 1,
-  saturation: 1.14,
-  contrast: 1.05,
+  saturation: 1.18,
+  contrast: 1.1,
   exposure: 1.0,
   vignette: 0.22,
   bloom: 0.2,

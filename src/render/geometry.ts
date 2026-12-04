@@ -14,6 +14,8 @@ export const KIND_DRY = 2;
 export const KIND_BLOOM = 3;
 /** Dressed stone walls: the shader lays courses of ashlar blocks on their vertical faces. */
 export const KIND_STONE = 4;
+/** Tiled roof slopes. */
+export const KIND_ROOF = 5;
 
 const tmpV = new THREE.Vector3();
 const tmpN = new THREE.Vector3();
@@ -220,6 +222,35 @@ export class GeoBuilder {
     for (let i = 0; i < pts.length; i += 3) {
       const shade = 0.88 + rand() * 0.2;
       this.tri(pts[i], pts[i + 1], pts[i + 2], c.clone().multiplyScalar(shade));
+    }
+    geo.dispose();
+  }
+
+  /**
+   * A rounded, lumpy ball with smooth shading (tree canopies, hedges): an icosphere with its corners pushed in
+   * and out by a little noise, lit from the top a touch brighter so it reads as foliage in sun.
+   */
+  puff(cx: number, cy: number, cz: number, r: number, colour: THREE.ColorRepresentation, squash = 1, lump = 0.14, seed = 1, detail = 1): void {
+    const geo = new THREE.IcosahedronGeometry(1, detail);
+    const p = geo.getAttribute('position');
+    const rand = mulberry(seed);
+    const base = new THREE.Color(colour);
+    const offs: THREE.Vector3[] = [];
+    for (let k = 0; k < 5; k++) offs.push(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize());
+    for (let i = 0; i < p.count; i += 3) {
+      const ids: number[] = [];
+      for (let j = 0; j < 3; j++) {
+        const v = new THREE.Vector3().fromBufferAttribute(p, i + j).normalize();
+        let bump = 0;
+        for (const o of offs) bump += Math.max(0, v.dot(o)) ** 3;
+        const k = 1 + (bump - 0.6) * lump * 2;
+        const n = v.clone();
+        n.y /= squash;
+        n.normalize();
+        const c = base.clone().multiplyScalar(0.86 + 0.24 * (v.y * 0.5 + 0.5));
+        ids.push(this.vertex(cx + v.x * r * k, cy + v.y * r * k * squash, cz + v.z * r * k, n.x, n.y, n.z, c));
+      }
+      this.idx.push(ids[0], ids[1], ids[2]);
     }
     geo.dispose();
   }
