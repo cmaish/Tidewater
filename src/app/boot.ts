@@ -8,6 +8,7 @@ import { Gestures } from '../input/Gestures';
 import { DistrictView } from '../render/DistrictView';
 import { Life } from '../render/Life';
 import { Motes } from '../render/Motes';
+import { LAYER_TRANSPARENT } from '../render/PostFX';
 import { Stage } from '../render/Stage';
 import { LETTERS } from '../story/letters';
 import { EndCard, LetterView, Menu, TitleScreen } from '../ui/Screens';
@@ -163,6 +164,11 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
       return play.tap(x, y);
     },
     onSecret: () => play.debug.toggle(),
+  });
+  // Transparent things (water, spray, glows, motes) draw after the opaque scene, which they sample.
+  stage.scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+    if (m && !Array.isArray(m) && m.transparent) o.layers.set(LAYER_TRANSPARENT);
   });
   document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
   // The first touch anywhere is allowed to start sound (iOS needs a gesture).

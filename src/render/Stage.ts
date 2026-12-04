@@ -46,7 +46,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = true;
-    this.post = new PostFX(this.renderer);
+    this.post = new PostFX(this.renderer, this.global);
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
     this.resize();

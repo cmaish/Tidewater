@@ -16,6 +16,14 @@ export interface GlobalUniforms {
   uLantern: { value: number };
   /** Device pixels per world unit on screen (for sprites sized in world units). */
   uPxPerUnit: { value: number };
+  /** The opaque scene behind the transparent layer: colour, depth and ambient occlusion (see PostFX). */
+  tOpaque: { value: THREE.Texture | null };
+  tDepth: { value: THREE.Texture | null };
+  tAO: { value: THREE.Texture | null };
+  uAOAmount: { value: number };
+  /** Render target size in device pixels. */
+  uResolution: { value: THREE.Vector2 };
+  uCamNearFar: { value: THREE.Vector2 };
 }
 
 /** Uniforms for one district: where its grid is, and the live state of its basins. */
@@ -45,6 +53,12 @@ export function makeGlobalUniforms(): GlobalUniforms {
     uSkyHorizon: { value: new THREE.Color('#f6e7cf') },
     uLantern: { value: 0 },
     uPxPerUnit: { value: 40 },
+    tOpaque: { value: null },
+    tDepth: { value: null },
+    tAO: { value: null },
+    uAOAmount: { value: 1 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+    uCamNearFar: { value: new THREE.Vector2(0.1, 400) },
   };
 }
 
@@ -92,14 +106,38 @@ float twFbm(vec2 p) {
   return twNoise(p) * 0.55 + twNoise(p * 2.13 + 7.1) * 0.3 + twNoise(p * 4.37 + 3.7) * 0.15;
 }
 
-// Cheap animated caustics: two warped interference patterns.
-float twCaustic(vec2 p, float t) {
-  vec2 q = p * 2.6;
-  float a = sin(q.x * 1.7 + t * 0.9 + sin(q.y * 1.3 + t * 0.7) * 1.4);
-  float b = sin(q.y * 1.9 - t * 0.8 + sin(q.x * 1.1 - t * 0.6) * 1.6);
-  float c = sin((q.x + q.y) * 1.2 + t * 0.5);
-  float v = (a + b + c) / 3.0;
-  return pow(clamp(1.0 - abs(v) * 1.6, 0.0, 1.0), 3.0);
+vec2 twHash2(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+
+// Distance to the nearest cell edge of an animated Voronoi pattern.
+float twWeb(vec2 p, float t) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = twHash2(i + g);
+      o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+      float d = length(g + o - f);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+  }
+  return d2 - d1;
+}
+
+// Caustics: sunlight focused by the waves into a drifting web of bright lines. fw is the pattern's screen
+// footprint, used to soften the lines and fade them out where they are too fine to draw.
+float twCaustic(vec2 p, float t, float fw) {
+  vec2 w = p + (vec2(twNoise(p * 0.7 + t * 0.08), twNoise(p * 0.7 + 4.1 - t * 0.07)) - 0.5) * 0.7;
+  float e1 = twWeb(w * 2.1 + vec2(t * 0.05, -t * 0.03), t * 0.55);
+  float e2 = twWeb(w * 3.4 + vec2(2.1, 5.3) - vec2(t * 0.04, t * 0.06), t * 0.7 + 1.7);
+  float lw = 0.07 + fw * 3.0;
+  float c = smoothstep(lw, 0.0, e1) * 0.85 + smoothstep(lw * 0.85, 0.0, e2) * 0.55;
+  return c * (1.0 - smoothstep(0.1, 0.3, fw));
 }
 `;
 
@@ -345,6 +383,12 @@ float twDepth;`,
     float level = min(B.x, uBasinB[bi].x - 0.16);
     float y = vTwWorld.y;
     twLevel = level;
+    if (y < level) {
+      // Under water: darker, as wet stone is, with a film of weed that thickens with depth.
+      float under = level - y;
+      col *= 0.8;
+      col = mix(col, col * vec3(0.78, 0.92, 0.72), smoothstep(0.15, 1.2, under) * 0.45 * (1.0 - restoreHere * 0.5));
+    }
     float hw = B.w;
     bool wettable = kind < 0.5 || kind > 2.5;
     if (wettable && y > level - 0.002 && y < hw + 0.03) {
@@ -392,15 +436,16 @@ float twDepth;`,
     float spec = pow(max(dot(N, H), 0.0), 40.0) * twWet * 0.55;
     outgoingLight += uSunColor * spec;
   }
-  // Under water: absorb with depth, tint toward the water colour, and add caustics.
+  // Under water: the water's own shader absorbs and tints what is seen through it; here, only caustics,
+  // which follow the direct light (so none in shadow), projected down along the sun from the surface above.
   float depth = twLevel - vTwWorld.y;
   if (depth > 0.0) {
-    float absorb = 1.0 - exp(-depth * 1.35);
-    vec3 waterCol = mix(uShallow, uDeep, clamp(depth * 0.5, 0.0, 1.0));
-    float lightLevel = 0.55 + 0.45 * clamp(uSunDir.y * 1.4, 0.0, 1.0);
-    outgoingLight = mix(outgoingLight * mix(vec3(0.75, 0.92, 0.95), vec3(0.55, 0.8, 0.85), absorb), waterCol * 0.55 * lightLevel, absorb * 0.82);
-    float c = twCaustic(vTwWorld.xz + N.xz * 0.2, uTime) * exp(-depth * 0.9) * max(N.y, 0.25);
-    outgoingLight += uSunColor * c * 0.28 * lightLevel;
+    vec3 L = normalize(uSunDir);
+    vec2 cp = vTwWorld.xz + L.xz * (depth / max(L.y, 0.25)) + N.xz * 0.15;
+    float fw = max(fwidth(cp.x), fwidth(cp.y)) * 2.1;
+    float c = twCaustic(cp, uTime, fw);
+    float fade = smoothstep(0.0, 0.08, depth) * exp(-depth * 0.55) * (0.35 + 0.65 * max(N.y, 0.0));
+    outgoingLight += reflectedLight.directDiffuse * (c * 1.7 - 0.22) * fade * (1.0 - uLantern * 0.6);
   }
   ${gates ? 'outgoingLight += vec3(1.0, 0.78, 0.42) * vTwGlow * (0.35 + 0.25 * sin(uTime * 4.0));' : ''}
   ${houses ? `if (vTwGlow > 0.0) {

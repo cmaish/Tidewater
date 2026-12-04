@@ -79,7 +79,9 @@ export class Sky {
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 2;
+    this.sun.shadow.radius = 3.5;
+    // Lights shine on both the opaque and the transparent layer.
+    this.sun.layers.enableAll();
     const size = shadowBounds.getSize(new THREE.Vector3());
     shadowBounds.getCenter(this.shadowCentre);
     const r = Math.hypot(size.x, size.z) * 0.55 + 2;
@@ -94,6 +96,7 @@ export class Sky {
     this.sun.target.position.copy(this.shadowCentre);
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight('#ffffff', '#886644', 1.4);
+    this.hemi.layers.enableAll();
     scene.add(this.hemi);
 
     // A soft gradient behind the diorama, like a backdrop card on a table.
