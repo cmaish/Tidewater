@@ -6,7 +6,7 @@ export const P = {
   slate: ['#5f7d95', '#4e6a80', '#7a96aa', '#56728a'],
   seaGlass: ['#9cc9b4', '#7fb7a3', '#a7d3c0', '#8cbfae'],
   shutters: ['#4f86b3', '#3f7aa0', '#6a9bb0', '#7fae9c', '#c98a4b', '#8f6b8f', '#5e9b8b'],
-  stone: '#d6b388',
+  stone: '#d4b796',
   stoneDark: '#ad9070',
   stoneCap: '#e9dfcc',
   cobbles: '#8f979b',

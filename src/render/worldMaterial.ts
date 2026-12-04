@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEX, placeholderArray } from './materialTextures';
 
 /** Maximum basins per district the shaders know about. */
 export const MAX_BASINS = 24;
@@ -24,6 +25,9 @@ export interface GlobalUniforms {
   /** Render target size in device pixels. */
   uResolution: { value: THREE.Vector2 };
   uCamNearFar: { value: THREE.Vector2 };
+  /** Painted material detail (texture arrays, see materialTextures.ts): colour, and normal + cavity. */
+  tAlbedo: { value: THREE.Texture };
+  tRelief: { value: THREE.Texture };
 }
 
 /** Uniforms for one district: where its grid is, and the live state of its basins. */
@@ -59,6 +63,8 @@ export function makeGlobalUniforms(): GlobalUniforms {
     uAOAmount: { value: 1 },
     uResolution: { value: new THREE.Vector2(1, 1) },
     uCamNearFar: { value: new THREE.Vector2(0.1, 400) },
+    tAlbedo: { value: placeholderArray(186, 186, 186) },
+    tRelief: { value: placeholderArray(128, 128, 255) },
   };
 }
 
@@ -251,9 +257,16 @@ varying vec3 vTwWorld;
 varying vec3 vTwNormal;
 varying vec2 vTwParams;
 ${gates || houses ? 'varying float vTwGlow;' : ''}
+uniform highp sampler2DArray tAlbedo;
+uniform highp sampler2DArray tRelief;
 float twWet;
 float twLevel;
-float twDepth;`,
+float twDepth;
+// Painted relief for this fragment: tangent-space normal and the world tangent frame it lives in.
+vec3 twTexN = vec3(0.0, 0.0, 1.0);
+vec3 twTT = vec3(1.0, 0.0, 0.0);
+vec3 twTB = vec3(0.0, 1.0, 0.0);
+float twHasTex = 0.0;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -293,34 +306,72 @@ float twDepth;`,
     col = s;
   }
   float restoreHere = bt >= 0 ? uBeat[bt].x : 1.0;
-  if (kind > 3.5 && kind < 4.5 && abs(N.y) < 0.5) {
-    // Ashlar: courses of dressed sandstone blocks, staggered, each its own tone, bevelled, with mortar joints.
-    float u = abs(N.x) > 0.5 ? vTwWorld.z : vTwWorld.x;
-    float v = vTwWorld.y;
-    const float CH = 0.118;
-    const float BW = 0.29;
-    float course = floor(v / CH);
-    float uu = u / BW + mod(course, 2.0) * 0.5;
-    vec2 blk = vec2(floor(uu), course);
-    vec2 f = vec2(fract(uu) * BW, fract(v / CH) * CH);
-    float joint = min(min(f.x, BW - f.x), min(f.y, CH - f.y));
-    float mortar = 1.0 - smoothstep(0.003, 0.010, joint);
-    float tone = twHash(blk + floor(vTwWorld.xz * 0.1) * 3.1);
-    float tone2 = twHash(blk * 1.7 + 11.0);
-    col *= 0.84 + tone * 0.22;
-    col = mix(col, col * vec3(1.08, 0.98, 0.86), step(0.82, tone2) * 0.6);
-    col = mix(col, col * vec3(0.9, 0.92, 0.95), step(tone2, 0.1) * 0.5);
-    // Light from above catches each block's upper arris; its lower edge sits in shadow.
-    float upper = 1.0 - smoothstep(0.0, 0.022, CH - f.y);
-    float lower = 1.0 - smoothstep(0.0, 0.018, f.y);
-    col *= 1.0 + upper * 0.14 - lower * 0.12;
-    // Surface grain and weathering streaks running down from the coping.
-    col *= 0.94 + 0.1 * twNoise(vec2(u, v) * 14.0);
-    float below = vTwParams.y - v;
-    float streak = twNoise(vec2(u * 6.0, 0.5)) * smoothstep(0.0, 0.6, below);
-    col *= 1.0 - streak * 0.08;
-    col = mix(col, col * 0.6, mortar * 0.85);
+  // ---- Painted materials. Pick a layer and a projection from the surface kind and which way the face points.
+  vec3 W = vTwWorld;
+  float tiling = floor(fract(kind) * 100.0 + 0.5);
+  bool vertical = abs(N.y) < 0.5;
+  // On terrain the vertex's ground height is its own height; props standing on the ground sit above it.
+  bool terrainTop = N.y > 0.9 && abs(W.y - vTwParams.y) < 0.03;
+  // Horizontal tangent of a vertical face, chosen so that (tangent, up, normal) is right-handed.
+  vec3 Th = abs(N.x) > abs(N.z) ? vec3(0.0, 0.0, -sign(N.x)) : vec3(sign(N.z), 0.0, 0.0);
+  float u = dot(W, Th);
+  int layer = -1;
+  vec2 tuv = vec2(0.0);
+  vec3 tT = Th;
+  vec3 tB = vec3(0.0, 1.0, 0.0);
+  float nStr = 1.0;
+  float detail = 1.0;
+  ${gates ? `
+  // Gates: oak boards running up and down, on every face.
+  if (vertical) { layer = ${TEX.planks}; tuv = vec2(u, W.y) / 0.62; nStr = 0.8; }
+  ` : `
+  if (kind > 3.5 && kind < 4.5) {
+    if (vertical) { layer = ${TEX.ashlar}; tuv = vec2(u / 1.6, W.y / 1.2); nStr = 0.85; }
+    else if (N.y > 0.5) { layer = ${TEX.flags}; tuv = vec2(W.x, -W.z) * 0.9; tT = vec3(1.0, 0.0, 0.0); tB = vec3(0.0, 0.0, -1.0); }
+  } else if (kind > 4.5 && kind < 5.5) {
+    if (N.y > 0.2) {
+      vec3 T = normalize(vec3(-N.z, 0.0, N.x) + vec3(1e-4, 0.0, 0.0));
+      vec3 B = cross(N, T);
+      if (B.y < 0.0) { T = -T; B = -B; }
+      // Blue-grey roofs are slate; warm ones clay pantiles.
+      bool slate = col.b > col.r;
+      layer = slate ? ${TEX.slates} : ${TEX.pantiles};
+      tuv = slate ? vec2(dot(W, T) / 0.9, W.y / 0.36) : vec2(dot(W, T) / 0.56, W.y / 0.344);
+      tT = T; tB = B; nStr = slate ? 0.9 : 1.2;
+    }
+  } else if (kind > 0.5 && kind < 1.5) {
+    if (vertical) { layer = ${TEX.soil}; tuv = vec2(u, W.y) * 0.8; nStr = 0.9; }
+  } else if (kind > 2.5 && kind < 3.5) {
+    if (terrainTop) { layer = ${TEX.grass}; tuv = vec2(W.x, -W.z) * 0.75; tT = vec3(1.0, 0.0, 0.0); tB = vec3(0.0, 0.0, -1.0); }
+    else if (vertical && W.y < vTwParams.y + 0.01) { layer = ${TEX.soil}; tuv = vec2(u, W.y); }
+  } else if (kind < 0.5) {
+    if (vertical) { layer = ${TEX.plaster}; tuv = vec2(u, W.y) / 1.3; nStr = 0.6; detail = 0.6; }
+    else if (terrainTop) {
+      vec2 g = W.xz - uGridOrigin;
+      tT = vec3(1.0, 0.0, 0.0); tB = vec3(0.0, 0.0, -1.0);
+      if (tiling > 3.5) { layer = ${TEX.planks}; tuv = vec2(g.x, -g.y); }
+      else if (tiling > 2.5) { layer = ${TEX.setts}; tuv = vec2(g.x, -g.y) * 0.75; nStr = 1.1; }
+      else if (tiling > 1.5) { layer = ${TEX.flags}; tuv = vec2(g.x, -g.y); }
+      else { layer = ${TEX.gravel}; tuv = vec2(g.x, -g.y) * 1.4; nStr = 0.8; }
+    }
+  }
+  `}
+  if (layer >= 0) {
+    vec3 tc = vec3(tuv, float(layer));
+    vec3 alb = texture(tAlbedo, tc).rgb;
+    vec4 rel = texture(tRelief, tc);
+    col *= mix(vec3(1.0), alb * 2.0, detail);
+    col *= mix(1.0, rel.b, 0.75);
+    vec2 nxy = (rel.rg * 2.0 - 1.0) * nStr;
+    twTexN = normalize(vec3(nxy, 1.0));
+    twTT = tT;
+    twTB = tB;
+    twHasTex = 1.0;
+  }
+  if (kind > 3.5 && kind < 4.5 && vertical) {
     // Ivy spilling down from the top of the wall in clumps; fuller once the street is restored.
+    float v = W.y;
+    float below = vTwParams.y - v;
     float clump = smoothstep(0.36, 0.56, twNoise(vec2(u * 0.45 + 5.0, 1.3 + vTwParams.y * 0.37)));
     float tongue = twNoise(vec2(u * 2.2, 7.0));
     float hang = clump * (0.16 + 1.1 * tongue * tongue + 0.3 * twNoise(vec2(u * 0.7, 3.0))) * mix(0.65, 1.0, restoreHere);
@@ -332,51 +383,13 @@ float twDepth;`,
     ivyCol *= 0.85 + 0.3 * smoothstep(-0.05, 0.2, -below + hang * 0.4);
     twIvy = ivy * step(0.18, lt + leafN * 0.3);
     twIvyCol = ivyCol;
+    // Leaves stand off the wall: let them take the light on their own.
+    twHasTex *= 1.0 - twIvy;
   }
-  if (kind > 4.5 && kind < 5.5 && N.y > 0.2) {
-    // Roof tiles: level courses, each tile a slightly different fired colour, a shadow under every course.
-    vec3 T = normalize(vec3(-N.z, 0.0, N.x) + vec3(1e-4, 0.0, 0.0));
-    float u = dot(vTwWorld, T);
-    float v = vTwWorld.y / 0.043;
-    float course = floor(v);
-    float fv = fract(v);
-    float uu = u / 0.07 + mod(course, 2.0) * 0.5;
-    float fu = fract(uu);
-    float id = twHash(vec2(floor(uu), course) + floor(vTwWorld.xz * 0.5) * 7.0);
-    col *= 0.86 + id * 0.22;
-    col *= mix(0.7, 1.0, smoothstep(0.0, 0.4, fv));
-    col *= 1.0 + 0.1 * smoothstep(0.8, 1.0, fv);
-    col *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.1, min(fu, 1.0 - fu)));
-    col = mix(col, col * vec3(0.86, 0.92, 0.8), smoothstep(0.55, 0.85, twFbm(vTwWorld.xz * 2.7)) * 0.35);
-  }
-  float tiling = floor(fract(kind) * 100.0 + 0.5);
-  if (tiling > 1.5 && N.y > 0.9) {
-    // Laid surfaces: joints between flags, rounded setts for cobbles, boards for planks.
-    vec2 q = vTwWorld.xz - uGridOrigin;
-    if (tiling > 3.5) {
-      float f = fract(q.x * tiling);
-      float j = min(f, 1.0 - f);
-      col *= mix(0.72, 1.0, smoothstep(0.0, 0.06, j));
-      col *= 0.94 + 0.1 * twNoise(vec2(q.x * tiling, q.y * 9.0));
-    } else if (tiling > 2.5) {
-      // Setts: three per cell each way, split again into small stones with a soft dome.
-      vec2 g2 = q * 6.0;
-      vec2 cid = floor(g2 + vec2(0.0, mod(floor(g2.x), 2.0) * 0.5));
-      vec2 f = fract(g2 + vec2(0.0, mod(floor(g2.x), 2.0) * 0.5)) - 0.5;
-      float dome = 1.0 - dot(f, f) * 1.6;
-      col *= mix(0.68, 1.0, smoothstep(0.0, 0.25, dome)) * (0.92 + 0.14 * twHash(cid));
-    } else {
-      vec2 f = fract(q * tiling);
-      float j = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-      col *= mix(0.84, 1.0, smoothstep(0.0, 0.025, j));
-      col *= 0.96 + 0.08 * twFbm(q * 3.0);
-    }
-  }
-  if (kind < 0.5 && abs(N.y) < 0.5) {
-    // Plaster: a gentle mottle, and contact shadow where the wall meets the ground.
-    col *= 0.95 + 0.08 * twFbm(vec2(vTwWorld.x + vTwWorld.z, vTwWorld.y) * 2.2);
-    float aoH = vTwWorld.y - vTwParams.y;
-    if (aoH > -0.001) col *= mix(0.8, 1.0, smoothstep(0.0, 0.3, aoH));
+  if (kind < 0.5 && vertical) {
+    // Contact shadow where a wall meets the ground.
+    float aoH = W.y - vTwParams.y;
+    if (aoH > -0.001) col *= mix(0.82, 1.0, smoothstep(0.0, 0.3, aoH));
   }
   if (bi >= 0) {
     vec4 B = uBasin[bi];
@@ -423,6 +436,15 @@ float twDepth;`,
   // Ivy sits over the grading: always green, a little brighter once the street is restored.
   col = mix(col, twIvyCol * mix(0.85, 1.05, restore) * (1.0 - twWet * 0.35), twIvy);
   diffuseColor.rgb = col;
+}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+if (twHasTex > 0.5) {
+  vec3 twNw = normalize(vTwNormal);
+  vec3 twP = normalize(twTT * twTexN.x + twTB * twTexN.y + twNw * twTexN.z);
+  normal = normalize((viewMatrix * vec4(twP, 0.0)).xyz);
 }`,
       )
       .replace(

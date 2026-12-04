@@ -298,9 +298,10 @@ void main() {
   float n1 = twNoise(p * 7.0 + vec2(uTime * 0.31, uTime * 0.22));
   float n2 = twNoise(p * 17.0 - vec2(uTime * 0.4, uTime * 0.17));
   float lace = n1 * 0.65 + n2 * 0.35;
-  float contact = (1.0 - smoothstep(0.0, 0.025 + 0.03 * lace, thick0 * V.y)) * 0.8;
   vec2 gridUv = (vWorld.xz - uGridOrigin) / uGridSize;
   float shore = texture2D(uShoreTex, gridUv).r;
+  float contact = (1.0 - smoothstep(0.0, 0.012 + 0.015 * lace, thick0 * V.y)) * 0.6;
+  contact *= smoothstep(0.3, 0.12, shore);
   float edgeFoam = max(contact, smoothstep(0.09, 0.0, shore + (lace - 0.5) * 0.08) * 0.7);
   edgeFoam *= smoothstep(0.35, 0.65, lace + edgeFoam * 0.3) * smoothstep(0.0, 0.08, vDepth);
   float foam = max(edgeFoam * 0.8, smoothstep(0.25, 0.75, churn * (0.6 + lace * 0.8)));

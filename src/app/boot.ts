@@ -7,6 +7,7 @@ import { Progress } from '../game/Progress';
 import { Gestures } from '../input/Gestures';
 import { DistrictView } from '../render/DistrictView';
 import { Life } from '../render/Life';
+import { loadMaterialTextures } from '../render/materialTextures';
 import { Motes } from '../render/Motes';
 import { LAYER_TRANSPARENT } from '../render/PostFX';
 import { Stage } from '../render/Stage';
@@ -47,6 +48,7 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     return life;
   });
 
+  void loadMaterialTextures(stage.global).catch((e) => console.warn(e));
   const motes = new Motes(stage.global);
   stage.scene.add(motes.points);
 

@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   server: { host: true },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
+    // The single-file artifact build carries its texture images inline.
+    assetsInlineLimit: mode === 'artifact' ? (file: string) => (file.endsWith('.webp') ? true : undefined) : 4096,
   },
   plugins: [
     VitePWA({
@@ -30,10 +32,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,webmanifest}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
       },
     }),
   ],
-});
+}));
