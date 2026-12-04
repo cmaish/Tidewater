@@ -377,14 +377,40 @@ float twHasTex = 0.0;`,
     float hang = clump * (0.16 + 1.1 * tongue * tongue + 0.3 * twNoise(vec2(u * 0.7, 3.0))) * mix(0.65, 1.0, restoreHere);
     float leafN = twNoise(vec2(u, v) * 19.0);
     float ivy = smoothstep(0.0, 0.035, hang - below + (leafN - 0.5) * 0.16) * step(-0.08, below);
-    vec2 lc = floor(vec2(u, v) * 30.0);
-    float lt = twHash(lc + 0.5);
-    vec3 ivyCol = mix(vec3(0.25, 0.37, 0.16), vec3(0.47, 0.6, 0.27), lt);
-    ivyCol *= 0.85 + 0.3 * smoothstep(-0.05, 0.2, -below + hang * 0.4);
-    twIvy = ivy * step(0.18, lt + leafN * 0.3);
-    twIvyCol = ivyCol;
-    // Leaves stand off the wall: let them take the light on their own.
-    twHasTex *= 1.0 - twIvy;
+    if (ivy > 0.0) {
+      // Overlapping leaves: each cell of a jittered grid holds one pointed, tilted leaf; the nearest wins.
+      vec2 q = vec2(u, v) * 24.0;
+      vec2 ci = floor(q);
+      float best = 9.0;
+      float lt = 0.0;
+      vec2 lf = vec2(0.0);
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 g = vec2(float(x), float(y));
+          vec2 o = twHash2(ci + g);
+          vec2 c = g + 0.15 + 0.7 * o - fract(q);
+          float a = (o.x - 0.5) * 2.2 - 1.5708 * step(0.5, o.y) * 0.4;
+          vec2 r = mat2(cos(a), -sin(a), sin(a), cos(a)) * c;
+          // A heart-ish leaf: wider at the top, pointed at the tip.
+          float d = length(vec2(r.x * (1.25 + r.y * 0.9), r.y * 1.05));
+          if (d < best) { best = d; lt = o.y; lf = r; }
+        }
+      }
+      float leaf = smoothstep(0.62, 0.52, best);
+      vec3 ivyCol = mix(vec3(0.2, 0.32, 0.13), vec3(0.46, 0.6, 0.25), lt);
+      ivyCol *= 0.8 + 0.35 * smoothstep(-0.05, 0.2, -below + hang * 0.4);
+      // Vein and a darker rim.
+      ivyCol *= (1.0 - 0.25 * smoothstep(0.35, 0.6, best)) * (1.0 - 0.18 * smoothstep(0.04, 0.0, abs(lf.x)));
+      twIvy = ivy * leaf;
+      twIvyCol = ivyCol;
+      // Leaves stand off the wall, tipped toward the light.
+      if (twIvy > 0.5) {
+        twTexN = normalize(vec3(lf.x * 0.9, 0.45 - lf.y * 0.5, 1.0));
+        twTT = Th;
+        twTB = vec3(0.0, 1.0, 0.0);
+        twHasTex = 1.0;
+      }
+    }
   }
   if (kind < 0.5 && vertical) {
     // Contact shadow where a wall meets the ground.

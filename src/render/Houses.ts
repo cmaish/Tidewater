@@ -121,7 +121,7 @@ uniform vec4 uHouse[${MAX_HOUSES}];
 varying float vA;
 void main() {
   // Street lamps keep a faint glow by day (they're the town's landmarks); full at dusk.
-  float on = aHouse < -0.5 ? max(uLantern, 0.38) : uHouse[int(aHouse + 0.5)].y;
+  float on = aHouse < -0.5 ? max(uLantern, 0.26) : uHouse[int(aHouse + 0.5)].y;
   float fl = 0.9 + 0.1 * sin(uTime * 5.0 + position.x * 11.0 + position.z * 7.0);
   vA = on * fl * (aHouse < -0.5 ? 1.0 : 0.55);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);

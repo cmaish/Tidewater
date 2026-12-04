@@ -116,6 +116,8 @@ export class Stage {
     if (this.slowFrames > 180 && this.quality > 0.6) {
       this.quality = Math.max(0.6, this.quality - 0.15);
       this.slowFrames = 0;
+      // Ambient occlusion is the first luxury to go.
+      if (this.quality < 0.8) this.post.params.ao = 0;
       this.resize();
     }
   }

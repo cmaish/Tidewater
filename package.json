@@ -14,6 +14,7 @@
     "solve": "tsx scripts/solve.ts",
     "icons": "node scripts/gen-icons.mjs",
     "shots": "node scripts/shots.mjs",
+    "textures": "python3 scripts/textures.py",
     "build:artifact": "vite build --mode artifact --outDir dist-artifact && node scripts/inline-artifact.mjs"
   },
   "dependencies": {

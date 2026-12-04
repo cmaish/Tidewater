@@ -16,8 +16,9 @@ This milestone is one fully polished district, **Harbour Steps** (the tutorial, 
 - the story moment: Ada Fenn's first letter, found on the harbour master's desk;
 - a soft "to be continued" ending that shows Mill Row, further up the valley, still under water.
 
-Built with Vite, TypeScript and Three.js; no engine. All geometry is made from code primitives, and all sound
-is synthesised with Web Audio. It installs as a PWA and plays offline.
+Built with Vite, TypeScript and Three.js; no engine. All geometry is made from code primitives, the material
+textures are painted by a script, and all sound is synthesised with Web Audio. It installs as a PWA and plays
+offline.
 
 ## Run it
 
@@ -35,6 +36,8 @@ npm run dev          # http://localhost:5173
 | `npm run build` | Typecheck, then a production build into `dist/` with the service worker. |
 | `npm run preview` | Serve `dist/` locally (also on your LAN). |
 | `npm run icons` | Regenerate the app icons in `public/icons/` (drawn in code). |
+| `npm run textures` | Repaint the material textures in `src/assets/textures/` (Python 3 with numpy and Pillow). |
+| `npm run build:artifact` | One self-contained HTML file (`dist-artifact/tidewater.html`): script, styles, fonts and textures inline, no service worker. |
 | `npm run shots` | Phone-sized screenshots through Playwright (needs `npm run dev` running; see `scripts/shots.mjs`). |
 
 **Controls:**
@@ -146,12 +149,22 @@ Any sound left unmapped stays synthesised.
   - The hint shimmers the next gate on a shortest solution from where you are.
 - **Rendering** (`src/render`):
   - One merged, vertex-coloured mesh per district.
-  - A shared shader adds the details: sandstone ashlar and ivy, roof tiles, laid paving, wet mud that dries
-    behind the falling water, depth tint and caustics under water, and the faded colour of unrestored streets.
-  - The water is one mesh: animated caustic web, glints, foam and glass-tank cross-sections at the cut-away.
+  - Painted materials (`scripts/textures.py`): tileable colour and relief maps for ashlar, plaster, flagstones,
+    setts, planks, clay pantiles, slates, grass, soil and gravel, in two WebP atlases. The shared shader picks a
+    layer and projection per face, tints it with the surface's own colour and bends the lighting by the relief.
+    Repaint them, or drop in images of the same 4×3 layout, to restyle the town.
+  - The same shader adds ivy, wet mud that dries behind the falling water, caustics on submerged surfaces and
+    the faded colour of unrestored streets.
+  - Each frame draws the opaque scene first (MSAA, with its depth kept as a texture), works out ambient
+    occlusion from that depth at half resolution, then draws the transparent layer over it.
+  - The water samples the scene behind it: refraction bent by the waves, absorption by the thickness of water
+    along the view (clear shallows turn teal, depths blue-green), screen-space reflections of walls and gates
+    with the sky behind, Fresnel, glitter, and foam where it meets walls and under pours. Glass-tank
+    cross-sections show the water body at the cut-away.
   - Gates, shutters, villagers, boats and laundry are animated through uniform arrays, so each is one draw call.
   - Post-processing: tilt-shift blur, grade, bloom and vignette.
-  - About 20 draw calls for the whole scene. Pixel ratio is capped at 2 and drops automatically if frames run slow.
+  - About 20 draw calls for the scene, plus a few full-screen passes. Pixel ratio is capped at 2. If frames run
+    slow it drops resolution, then turns ambient occlusion off.
 - **Saves**: `localStorage` key `tidewater:v1`. Each district stores its beat, the state it entered that beat
   in, and the moves made since, so a reload replays to exactly where you were.
 
@@ -165,9 +178,10 @@ src/
   render/   diorama, water, gates, houses, pours, villagers, sky, post-processing
   input/    camera rig and touch gestures
   audio/    Web Audio engine and the sound list
+  assets/   painted material textures
   story/    letters
   ui/       HUD, title, menu, letter, end card, debug overlay
   app/      boot, play loop, finale
-scripts/    solver CLI, icon generator, screenshot script
+scripts/    solver CLI, texture painter, icon generator, screenshot script, artifact inliner
 docs/       solver report
 ```
