@@ -1,0 +1,173 @@
+# Tidewater
+
+A quiet tilt-shift puzzle about draining a flooded seaside town, one sluice gate at a time.
+
+Saltmere sits on a hillside above its harbour, and the sea has come in over everything. Each district is a
+little diorama of terraced streets held behind walls, sills, weirs and gates. Open the right gates in the
+right order and the water steps down the town and back out to sea; the streets dry, colour comes back, the
+shutters open and people come home.
+
+There are no timers, move limits, fail states or scores. Rewind is unlimited. Every puzzle is handcrafted and
+checked by a solver.
+
+This milestone is one fully polished district, **Harbour Steps** (the tutorial, sluice gates only), with:
+
+- a title screen;
+- the story moment: Ada Fenn's first letter, found on the harbour master's desk;
+- a soft "to be continued" ending that shows Mill Row, further up the valley, still under water.
+
+Built with Vite, TypeScript and Three.js; no engine. All geometry is made from code primitives, and all sound
+is synthesised with Web Audio. It installs as a PWA and plays offline.
+
+## Run it
+
+```sh
+npm install
+npm run dev          # http://localhost:5173
+```
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload, listening on your LAN too (`--host`). |
+| `npm test` | Unit tests: water simulation, solver, game rules and saves, district data, walkways. |
+| `npm run solve` | Solver CLI: checks every beat of every district and writes `docs/solver-report.md`. |
+| `npm run typecheck` | TypeScript, no emit. |
+| `npm run build` | Typecheck, then a production build into `dist/` with the service worker. |
+| `npm run preview` | Serve `dist/` locally (also on your LAN). |
+| `npm run icons` | Regenerate the app icons in `public/icons/` (drawn in code). |
+| `npm run shots` | Phone-sized screenshots through Playwright (needs `npm run dev` running; see `scripts/shots.mjs`). |
+
+**Controls:**
+
+- Drag to pan; pinch to zoom.
+- Twist two fingers to turn the table. It snaps to four angles.
+- Tap a gate to open or close it.
+- On a computer: mouse wheel zooms, right-drag turns, arrows or WASD pan, `+`/`-` zoom, `Q`/`E` turn.
+
+**Debug overlay:** shows basin ids, water levels, sills, gate states, FPS and draw calls. Open it in any of
+these ways:
+
+- add `?debug` to the URL;
+- press the backtick key;
+- tap the top-left corner five times quickly;
+- hold three fingers on the screen for a second.
+
+**Other URL options:**
+
+- `?play` skips the title card. So does `?shots`, which the screenshot script uses.
+- For testing, `window.__tw` has hooks such as `finish()`, `evening()`, `look(x, z, zoom)` and `tapGate(id)`.
+
+## Test on a phone over your LAN
+
+1. Put the phone on the same Wi-Fi as your computer.
+2. Run `npm run dev`. Vite prints a `Network:` address such as `http://192.168.1.23:5173`.
+3. Open that address on the phone. If it doesn't load, allow Node through your computer's firewall.
+
+On a plain-HTTP LAN address the game plays normally, but phones only install a PWA and run its service worker
+over HTTPS (or on `localhost`). To test installing and offline play on a device, deploy a build to any HTTPS
+static host (below), or serve `npm run preview` through an HTTPS tunnel.
+
+- **iOS:** Safari → Share → Add to Home Screen.
+- **Android:** Chrome offers Install, or use ⋮ → Add to Home screen.
+
+Once installed it opens full screen and plays with no network. Progress is saved on the device, in
+`localStorage`.
+
+## Deploy (static)
+
+```sh
+npm run build
+```
+
+Upload the contents of `dist/` to any static host, such as Netlify, Cloudflare Pages, GitHub Pages, S3 or
+nginx. Asset paths are relative (`base: './'`), so it works from a sub-folder too. Serve it over HTTPS so it
+can be installed.
+
+The service worker precaches everything: the code, the fonts and the icons. One visit online is enough to
+play offline. A new build replaces the cached one on the next visit.
+
+## Adding a district
+
+A district is pure data: no code changes are needed. Copy `src/data/districts/mill-row.ts`, the small
+example, and list the new district in `src/data/town.ts`.
+
+1. **Map** (`map` and `legend`): one character per 1×1 cell, rows from uphill (north) to the sea (south).
+   - A legend entry is either `{ land: height, surface }` or `{ basin: id }`.
+   - Covered storage, such as cisterns and undercrofts, takes `cover: slabHeight`.
+   - Walls are built automatically wherever neighbouring cells differ in height or basin.
+2. **Basins** (`basins`): `street` (must end up dry), `storage` (may hold water) or `sea`.
+   - Set the `floor`, starting `level` and `rim` of each.
+   - Area defaults to the number of map cells it covers.
+3. **Connections** (`connections`): a `gate` (tap to toggle) or a `weir` (always open). Each one has:
+   - the two basins it joins (`a`, `b`);
+   - its `sill` height;
+   - where it sits: the cell `at` and which `side` of that cell.
+
+   Water flows from whichever side is higher, down to the sill.
+4. **Beats** (`beats`): the sub-puzzles in play order. Each one lists:
+   - the `streets` that must drain;
+   - the `gates` the player may use;
+   - a one-line `caption`;
+   - a camera `focus`.
+
+   Mark early teaching beats `tutorial: true`.
+5. **Dressing:**
+   - `houses` (footprint, height, roof, colours, `lit` windows);
+   - `props` (lamps, trees, steps, boats, laundry and more; see `PropKind` in `src/data/types.ts`);
+   - `villagers` with `waypoints` and routines;
+   - `finale`: a timed list of events such as pour, dry wave, shutters, lanterns, villagers, boats, music,
+     camera and letter;
+   - optionally a `foundObject` letter. The text lives in `src/story/letters.ts`.
+6. **Check it:**
+   - `npm test` validates the data: ids, cells on the map, walkable routines, finale names.
+   - `npm run solve` must report every beat solvable. It flags beats shorter than 3 moves (allowed for
+     tutorials) and lists soft-locks for review. Soft-locks are allowed, because rewind is unlimited.
+   - Then `npm run dev` and look at it. Add `?debug` to see basin ids and levels over the diorama.
+
+Set `preview: true` to show a district on the table, still flooded, before it's playable (as Mill Row is now).
+
+## Sound
+
+Every sound is synthesised at runtime (`src/audio/AudioEngine.ts`):
+
+- gate clunks and ratchets;
+- pours and the harbour lapping;
+- gulls and the chapel bell;
+- a sparse piano motif that fills out as the town is restored.
+
+To use recorded files instead, put them in `public/audio/` and map names to paths in `src/audio/sounds.ts`.
+Any sound left unmapped stays synthesised.
+
+## How it works
+
+- **Water model** (`src/sim`): a graph of basins joined by sills, weirs and gates, with an infinite sea.
+  - Flow is deterministic and always settles.
+  - Puzzle logic and the solver only ever look at settled states.
+  - The hint shimmers the next gate on a shortest solution from where you are.
+- **Rendering** (`src/render`):
+  - One merged, vertex-coloured mesh per district.
+  - A shared shader adds the details: sandstone ashlar and ivy, roof tiles, laid paving, wet mud that dries
+    behind the falling water, depth tint and caustics under water, and the faded colour of unrestored streets.
+  - The water is one mesh: animated caustic web, glints, foam and glass-tank cross-sections at the cut-away.
+  - Gates, shutters, villagers, boats and laundry are animated through uniform arrays, so each is one draw call.
+  - Post-processing: tilt-shift blur, grade, bloom and vignette.
+  - About 20 draw calls for the whole scene. Pixel ratio is capped at 2 and drops automatically if frames run slow.
+- **Saves**: `localStorage` key `tidewater:v1`. Each district stores its beat, the state it entered that beat
+  in, and the moves made since, so a reload replays to exactly where you were.
+
+## Layout
+
+```
+src/
+  sim/      water network, settle, solver (pure TS, unit tested)
+  data/     district definitions, compiler and validation, walkways
+  game/     rules: beats, moves, rewind, hints, saves
+  render/   diorama, water, gates, houses, pours, villagers, sky, post-processing
+  input/    camera rig and touch gestures
+  audio/    Web Audio engine and the sound list
+  story/    letters
+  ui/       HUD, title, menu, letter, end card, debug overlay
+  app/      boot, play loop, finale
+scripts/    solver CLI, icon generator, screenshot script
+docs/       solver report
+```

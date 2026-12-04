@@ -124,6 +124,7 @@ export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     stage.rig.flyTo(play.focus, 2.6, main.origin);
     play.active = !finishedBefore;
     play.hud.show(true);
+    play.hud.showCaption();
     audio.setMusic(finishedBefore ? 2.4 : 1 + 0.25 * play.game.beat);
   };
 
