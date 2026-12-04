@@ -55,6 +55,20 @@ export class Progress {
     this.save();
   }
 
+  /** Forget one district's progress (the menu's "start again"). */
+  clearDistrict(id: string): void {
+    delete this.data.districts[id];
+    this.save();
+  }
+
+  get settings(): Settings {
+    return this.data.settings;
+  }
+
+  hasLetter(id: string): boolean {
+    return this.data.letters.includes(id);
+  }
+
   foundLetter(id: string): void {
     if (!this.data.letters.includes(id)) this.data.letters.push(id);
     this.save();

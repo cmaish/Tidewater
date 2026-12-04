@@ -265,20 +265,23 @@ float twDepth;`,
     if (wettable && y > level - 0.002 && y < hw + 0.03) {
       // Wet until the dry front (which follows the water down a few seconds later) passes.
       float front = B.z;
-      if (uWave.w > 0.5) {
-        // Finale: everything stays wet until the drying wave reaches it.
-        float dist = length(vTwWorld.xz - uWave.xy);
-        front = mix(front, hw + 0.1, smoothstep(uWave.z - 1.2, uWave.z, dist));
-      }
       float w = smoothstep(-0.05, 0.25, front - y);
-      // A dark tide line at the high-water mark lingers a little.
-      float tide = (1.0 - smoothstep(0.0, 0.05, abs(y - hw + 0.02))) * 0.35;
-      twWet = w;
+      // Once dry, what the flood left behind stays as a dusty stain until the finale's wave washes the town clean.
+      float clean = 0.0;
+      if (uWave.w > 0.5) {
+        float dist = length(vTwWorld.xz - uWave.xy);
+        clean = smoothstep(uWave.z, uWave.z - 1.4, dist + (twNoise(vTwWorld.xz * 1.3) - 0.5) * 0.9);
+      }
       float blot = twFbm(vTwWorld.xz * 2.3 + vTwWorld.y * 1.7);
+      float tide = (1.0 - smoothstep(0.0, 0.05, abs(y - hw + 0.02))) * 0.35 * (1.0 - clean);
+      twWet = w;
       vec3 mud = vec3(0.36, 0.30, 0.22);
       float mudAmt = w * smoothstep(0.25, 0.75, blot + w * 0.35) * 0.75;
       col = mix(col, mud, mudAmt);
       col *= 1.0 - 0.32 * w - tide;
+      vec3 dust = vec3(0.66, 0.6, 0.5);
+      float stain = (1.0 - w) * (1.0 - clean) * smoothstep(0.2, 0.7, blot + 0.15) * 0.5;
+      col = mix(col, dust * (0.85 + 0.3 * blot), stain);
     }
   }
   // Faded until the beat that owns this area is restored.

@@ -44,6 +44,15 @@ export class Play {
   private bankTimer = -1;
   private time = 0;
   active = true;
+  /** Finale: a steady run of water out to sea and the fountains playing (0..1, eased). */
+  finaleFlow = 0;
+  finaleFlowTarget = 0;
+  /** Gulls are about: the audio adds their calls. */
+  gullsOut = false;
+  private flows: Float32Array;
+  /** Open connections that empty into the sea: the finale keeps a little water running through them. */
+  private outfalls: { conn: number; sign: number }[] = [];
+  private fountains: { pos: THREE.Vector3; beat: number }[] = [];
 
   constructor(
     readonly stage: Stage,
@@ -63,6 +72,20 @@ export class Play {
     this.restore = cd.def.beats.map(() => 0);
     this.restoreTarget = cd.def.beats.map(() => 0);
     this.hud.setDistrict(cd.def.name);
+    this.flows = new Float32Array(cd.puzzle.connections.length);
+    const net = this.game.net;
+    cd.puzzle.connections.forEach((c, i) => {
+      const a = net.isSea[net.basinIndex.get(c.a)!];
+      const b = net.isSea[net.basinIndex.get(c.b)!];
+      if (a !== b) this.outfalls.push({ conn: i, sign: b ? 1 : -1 });
+    });
+    const w = cd.grid.w;
+    for (const p of cd.def.props) {
+      if (p.kind !== 'fountain') continue;
+      const cx = Math.floor(p.at[0]);
+      const cz = Math.floor(p.at[1]);
+      this.fountains.push({ pos: new THREE.Vector3(p.at[0], cd.grid.ground[cz * w + cx] + 0.62, p.at[1]), beat: view.dio.cellBeat[cz * w + cx] });
+    }
 
     const saved = progress.district(cd.def.id);
     if (saved) this.game.load(saved);
@@ -89,6 +112,11 @@ export class Play {
     this.refreshHud();
   }
 
+  /** Bring a beat's colour back (the finale uses this for every street at once). */
+  restoreBeat(beat: number): void {
+    if (beat >= 0 && beat < this.restoreTarget.length) this.restoreTarget[beat] = 1;
+  }
+
   /** Morning at the start, late afternoon by the last beat; the finale takes it on to dusk. */
   dayFor(banked: number): number {
     return 0.04 + 0.68 * (banked / this.game.beatCount);
@@ -96,8 +124,11 @@ export class Play {
 
   private refreshHud(): void {
     const g = this.game;
-    const beat = this.cd.def.beats[Math.min(g.beat, g.beatCount - 1)];
-    this.hud.setBeat(beat.name, beat.caption, g.beat, g.beatCount, g.finished ? g.beatCount : g.beat);
+    if (g.finished) this.hud.setBeat('Restored', 'The harbour is dry again. Stay as long as you like.', g.beatCount, g.beatCount, g.beatCount);
+    else {
+      const beat = this.cd.def.beats[g.beat];
+      this.hud.setBeat(beat.name, beat.caption, g.beat, g.beatCount, g.beat);
+    }
     this.hud.setRewind(g.canRewind);
     this.hud.setHint(!g.finished && !g.banking);
   }
@@ -310,7 +341,16 @@ export class Play {
       this.bankTimer -= dt;
       if (this.bankTimer <= 0) g.advance();
     }
-    this.pours.update(dt, g.displayFlows, this.stage.global.uTime.value, this.stage.dpr);
+    this.finaleFlow += (this.finaleFlowTarget - this.finaleFlow) * Math.min(1, dt * 0.6);
+    this.flows.set(g.displayFlows);
+    if (this.finaleFlow > 0.01) {
+      for (const o of this.outfalls) if (g.state.open[o.conn]) this.flows[o.conn] += o.sign * 0.3 * this.finaleFlow;
+    }
+    for (const f of this.fountains) {
+      const amt = Math.max(this.finaleFlow, f.beat >= 0 ? this.restore[f.beat] ?? 0 : 0);
+      if (amt > 0.05) this.pours.fountain(f.pos.x, f.pos.y, f.pos.z, amt, dt);
+    }
+    this.pours.update(dt, this.flows, this.stage.global.uTime.value, this.stage.dpr);
     this.cues.pour(this.pours.loudness);
     this.hud.setRewind(g.canRewind);
     this.debug.update(dt);

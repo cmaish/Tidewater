@@ -20,6 +20,7 @@ export class Pours {
   private dropLife: Float32Array;
   private dropVel: Float32Array;
   private nextDrop = 0;
+  private fountainTimer = 0;
   private rippleTimer: number[];
   private dropTimer: number[];
   /** Total pour intensity this frame, for the audio. */
@@ -222,6 +223,21 @@ void main() {
     (this.mesh.geometry.getAttribute('aAmt') as THREE.BufferAttribute).needsUpdate = true;
     this.updateDrops(dt);
     this.dropUniforms.uPixel.value = pixelRatio;
+  }
+
+  /** A fountain jet: droplets thrown up from a point (district-local), `amount` 0..1. */
+  fountain(x: number, y: number, z: number, amount: number, dt: number): void {
+    this.fountainTimer -= dt * 60 * amount;
+    while (this.fountainTimer <= 0) {
+      this.fountainTimer += 1;
+      const i = this.nextDrop;
+      this.nextDrop = (this.nextDrop + 1) % MAX_DROPS;
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.15 + Math.random() * 0.25;
+      this.dropPos.set([x, y, z], i * 3);
+      this.dropVel.set([Math.cos(a) * r, 1.3 + Math.random() * 0.35, Math.sin(a) * r], i * 3);
+      this.dropLife[i] = 0.32 + Math.random() * 0.12;
+    }
   }
 
   private spawnDrop(land: THREE.Vector3, along: THREE.Vector3, n: THREE.Vector3, width: number, amt: number, y: number): void {
