@@ -1,26 +1,61 @@
 import * as THREE from 'three';
+import { compileDistrict } from '../data/compile';
+import { town } from '../data/town';
+import { Gestures } from '../input/Gestures';
+import { DistrictView } from '../render/DistrictView';
+import { Stage } from '../render/Stage';
 
-/** M0 placeholder: proves the renderer + PWA shell. Replaced by the real game in later milestones. */
-export function boot(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#e9e1d3');
-  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
-  camera.position.set(10, 10, 10);
-  camera.lookAt(0, 0, 0);
-  const box = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), new THREE.MeshLambertMaterial({ color: '#7fc1b6' }));
-  scene.add(box, new THREE.HemisphereLight('#fff6e6', '#6b5a4a', 2.5));
-  const title = document.createElement('div');
-  title.textContent = 'Tidewater';
-  title.style.cssText = 'position:absolute;top:20%;width:100%;text-align:center;font-size:48px;';
-  ui.appendChild(title);
-  const resize = () => {
-    const w = window.innerWidth, h = window.innerHeight, a = w / h;
-    renderer.setSize(w, h, false);
-    camera.left = -5 * a; camera.right = 5 * a; camera.updateProjectionMatrix();
+declare global {
+  interface Window {
+    /** Test and screenshot hooks. */
+    __tw?: Record<string, unknown>;
+  }
+}
+
+/** M2: the diorama on the table with camera controls. The game layer arrives in M3. */
+export function boot(canvas: HTMLCanvasElement, _ui: HTMLDivElement): void {
+  const stage = new Stage(canvas);
+  const views = town.map((t) => new DistrictView(compileDistrict(t.def), t.offset, stage.global));
+  const box = new THREE.Box3();
+  for (const v of views) {
+    stage.scene.add(v.group);
+    box.union(v.bounds());
+  }
+  stage.initSky(box);
+  const main = views[0];
+  stage.rig.bounds.set(new THREE.Vector2(box.min.x, box.min.z), new THREE.Vector2(box.max.x, box.max.z));
+  stage.rig.jumpTo(main.cd.def.camera.start, main.origin);
+  stage.onFrame(({ dt }) => {
+    for (const v of views) v.update(dt, stage.dpr, stage.rig.zoom, stage.sky.lantern);
+  });
+  new Gestures(canvas, stage.rig, { onTap: () => false });
+  stage.start();
+
+  window.__tw = {
+    stage,
+    views,
+    setTime(t: number) {
+      stage.sky.target = t;
+      stage.sky.value = t;
+      stage.invalidateShadows();
+    },
+    drainAll() {
+      for (const v of views) {
+        const lv = v.cd.puzzle.basins.map((b, i) => (b.kind === 'sea' ? v.levels[i] : v.net.floor[i]));
+        v.setLevels(lv);
+      }
+    },
+    restore(value = 1) {
+      for (const v of views) {
+        v.cd.def.beats.forEach((_, i) => v.setBeatRestore(i, value));
+        v.houses.setShutters('all', value > 0.5, true);
+        v.houses.setLight('all', value > 0.5, true);
+      }
+    },
+    look(x: number, z: number, zoom: number, turn = 0) {
+      stage.rig.jumpTo({ x, z, zoom, turn });
+      stage.rig.goal.yaw = stage.rig.yaw = -0.5585 + turn * (Math.PI / 2);
+      stage.rig.apply();
+    },
   };
-  window.addEventListener('resize', resize);
-  resize();
-  renderer.setAnimationLoop((t) => { box.rotation.y = t / 3000; renderer.render(scene, camera); });
 }

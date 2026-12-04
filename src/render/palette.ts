@@ -1,0 +1,42 @@
+/** Saltmere's palette: sun-bleached plaster, terracotta, sea-glass greens, slate blues, warm stone. */
+export const P = {
+  plaster: ['#f2e8d6', '#ecdcc0', '#f5ecdf', '#e9d6bd', '#f1e3cf', '#e4d2c2'],
+  wash: ['#e7c9a9', '#d9c7a1', '#cfe0d3', '#d8e3e6', '#f0d3c0', '#e8dcae'],
+  terracotta: ['#c8694b', '#b85a40', '#d17a55', '#b8664c', '#c97f5f'],
+  slate: ['#5f7d95', '#4e6a80', '#7a96aa', '#56728a'],
+  seaGlass: ['#9cc9b4', '#7fb7a3', '#a7d3c0', '#8cbfae'],
+  shutters: ['#4f86b3', '#3f7aa0', '#6a9bb0', '#7fae9c', '#c98a4b', '#8f6b8f', '#5e9b8b'],
+  stone: '#cdb08e',
+  stoneDark: '#a98f72',
+  stoneCap: '#e9dfcc',
+  cobbles: '#8f979b',
+  flags: '#b8b5ab',
+  planks: '#a27f5c',
+  channel: '#8a877f',
+  sand: '#d8c49c',
+  seabed: '#c2ae8a',
+  floor: '#a49c8f',
+  grass: '#a3b878',
+  grassDark: '#8ea567',
+  garden: '#93ad6c',
+  paving: '#e3d8c4',
+  rock: '#a5998b',
+  wood: '#8a6446',
+  woodDark: '#6b4b34',
+  iron: '#45474d',
+  gate: '#3f6b73',
+  gateWheel: '#c9873b',
+  brass: '#c9a24f',
+  rope: '#c8b28a',
+  lantern: '#ffd18a',
+  window: '#3b4f63',
+  door: ['#6f8fa8', '#7c5a40', '#5e8a7a', '#a0583f', '#4f6f8f'],
+  flowers: ['#e0577a', '#f2a541', '#f4d35e', '#c06bd1', '#ef6f5e', '#ffffff'],
+  leaf: ['#6f9a52', '#7fa95e', '#5e8a4a', '#89b067'],
+  hull: ['#3f6e8c', '#c8694b', '#e8dcc8', '#5e9b8b', '#d8a440', '#7d5a8a'],
+  cloth: ['#f4efe6', '#e6a6a0', '#a7c8d8', '#f2d27a', '#b9d3a8', '#ffffff'],
+} as const;
+
+export function pick<T>(list: readonly T[], r: number): T {
+  return list[Math.floor(r * list.length) % list.length];
+}
