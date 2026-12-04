@@ -38,6 +38,7 @@ npm run dev          # http://localhost:5173
 | `npm run icons` | Regenerate the app icons in `public/icons/` (drawn in code). |
 | `npm run textures` | Repaint the material textures in `src/assets/textures/` (Python 3 with numpy and Pillow). |
 | `npm run build:artifact` | One self-contained HTML file (`dist-artifact/tidewater.html`): script, styles, fonts and textures inline, no service worker. |
+| `npm run build:tilt-artifact` | The same for the tilt-the-table prototype (`dist-tilt/tilt.html`). |
 | `npm run shots` | Phone-sized screenshots through Playwright (needs `npm run dev` running; see `scripts/shots.mjs`). |
 
 **Controls:**
@@ -59,6 +60,15 @@ these ways:
 
 - `?play` skips the title card. So does `?shots`, which the screenshot script uses.
 - For testing, `window.__tw` has hooks such as `finish()`, `evening()`, `look(x, z, zoom)` and `tapGate(id)`.
+- `?tilt` opens the tilt-the-table prototype instead of the game (see below).
+
+**Tilt prototype ("Mill Steps"):** an experiment with a different kind of play. The whole table tilts, and the water
+sloshes across three terraces. Drive all three mill wheels and keep the three stacks of flour dry. To tilt, drag
+anywhere (the further you drag, the steeper the tilt), use the arrows or WASD, or tap "Use motion" to tilt the
+phone itself. The ↺ button pours the pond back. Its code is in `src/tilt/`: a shallow-water solver on a 40×56 grid
+(`TiltSim.ts`, unit tested), the table and its props (`TiltView.ts`), the water surface (`TiltWater.ts`), the
+level map (`level.ts`) and the loop and HUD (`bootTilt.ts`). It shares the renderer, sky, textures and audio with
+the game.
 
 ## Test on a phone over your LAN
 
@@ -182,6 +192,7 @@ src/
   story/    letters
   ui/       HUD, title, menu, letter, end card, debug overlay
   app/      boot, play loop, finale
+  tilt/     the tilt-the-table prototype
 scripts/    solver CLI, texture painter, icon generator, screenshot script, artifact inliner
 docs/       solver report
 ```

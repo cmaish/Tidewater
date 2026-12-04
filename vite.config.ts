@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     chunkSizeWarningLimit: 900,
     // The single-file artifact build carries its texture images inline.
-    assetsInlineLimit: mode === 'artifact' ? (file: string) => (file.endsWith('.webp') ? true : undefined) : 4096,
+    assetsInlineLimit: mode.endsWith('artifact') ? (file: string) => (file.endsWith('.webp') ? true : undefined) : 4096,
   },
   plugins: [
     VitePWA({

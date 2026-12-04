@@ -15,6 +15,7 @@
     "icons": "node scripts/gen-icons.mjs",
     "shots": "node scripts/shots.mjs",
     "textures": "python3 scripts/textures.py",
+    "build:tilt-artifact": "vite build --mode tilt-artifact --outDir dist-tilt && node scripts/inline-artifact.mjs dist-tilt dist-tilt/tilt.html",
     "build:artifact": "vite build --mode artifact --outDir dist-artifact && node scripts/inline-artifact.mjs"
   },
   "dependencies": {

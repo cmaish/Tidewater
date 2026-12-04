@@ -5,3 +5,4 @@ dev-dist
 .DS_Store
 /shots-tmp
 dist-artifact
+dist-tilt

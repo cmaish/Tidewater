@@ -9,6 +9,7 @@ export const PITCH = THREE.MathUtils.degToRad(38);
 export const BASE_YAW = THREE.MathUtils.degToRad(-32);
 export const ZOOM_MIN = 0.3;
 export const ZOOM_MAX = 3.2;
+const tmpQ = new THREE.Quaternion();
 
 /**
  * Orthographic camera on a turntable: a target on the table, a zoom, and a yaw that snaps to four angles.
@@ -29,6 +30,9 @@ export class CameraRig {
   holding = false;
   /** Gentle idle drift for the title screen. */
   drift = 0;
+  /** How the table is tilted (identity for level), and the point it tilts about. */
+  readonly tilt = new THREE.Quaternion();
+  readonly tiltPivot = new THREE.Vector3();
 
   constructor() {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
@@ -167,6 +171,12 @@ export class CameraRig {
     cam.position.copy(this.target).addScaledVector(dir, dist);
     cam.up.set(0, 1, 0);
     cam.lookAt(this.target);
+    if (this.tilt.w < 0.999999) {
+      // Tilting the table is drawn by swinging the camera the opposite way around the table's centre.
+      const inv = tmpQ.copy(this.tilt).invert();
+      cam.position.sub(this.tiltPivot).applyQuaternion(inv).add(this.tiltPivot);
+      cam.quaternion.premultiply(inv);
+    }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
