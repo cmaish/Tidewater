@@ -18,11 +18,22 @@ export interface SaveFile {
 
 const fresh = (): SaveFile => ({ v: 1, districts: {}, letters: [], settings: { sound: true, music: true, haptics: true } });
 
+/** localStorage, if this page may use it (sandboxed frames and some private modes throw on access). */
+function safeStorage(): Storage | null {
+  try {
+    const s = window.localStorage;
+    s.getItem('tidewater:probe');
+    return s;
+  } catch {
+    return null;
+  }
+}
+
 /** Progress in localStorage. Every read is defensive: a broken or old save simply starts fresh. */
 export class Progress {
   data: SaveFile;
 
-  constructor(private storage: Storage | null = typeof localStorage !== 'undefined' ? localStorage : null) {
+  constructor(private storage: Storage | null = safeStorage()) {
     this.data = this.read();
   }
 
