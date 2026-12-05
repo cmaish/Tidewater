@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { GeoBuilder, KIND_BLOOM, KIND_EARTH, KIND_STONE, mulberry } from '../render/geometry';
+import { GeoBuilder, KIND_BLOOM, KIND_DRY, KIND_EARTH, KIND_STONE, mulberry } from '../render/geometry';
 import { P, pick } from '../render/palette';
 import { MAX_GATES, makeDistrictUniforms, makeWorldMaterial, type GlobalUniforms } from '../render/worldMaterial';
-import { CELL, COLS, DEPTH, ROWS, SACKS, WHEELS, WIDTH, cellAt, wheelSpan, type Surface } from './level';
+import { CELL, DYES, type Surface, type Table } from './table';
 import { TiltSim } from './TiltSim';
 import { TiltWater } from './TiltWater';
 
@@ -12,12 +12,15 @@ const WHEEL_R = 0.42;
 const SURFACE: Record<Surface, { kind: number; colour: string; top?: string }> = {
   rim: { kind: KIND_STONE, colour: P.stone, top: P.stoneCap },
   wall: { kind: KIND_STONE, colour: P.stone, top: P.stoneCap },
+  low: { kind: KIND_STONE, colour: P.stoneDark, top: P.stoneCap },
   sill: { kind: KIND_STONE, colour: P.stoneDark, top: P.stoneCap },
   pond: { kind: 0, colour: P.channel },
   yard: { kind: 0.02, colour: P.paving },
   setts: { kind: 0.03, colour: P.cobbles },
   quay: { kind: 0.02, colour: P.flags },
   harbour: { kind: 0, colour: P.seabed },
+  flume: { kind: 0.04, colour: P.planks },
+  garden: { kind: KIND_BLOOM, colour: P.garden },
 };
 
 interface Wheel {
@@ -56,14 +59,20 @@ export class TiltView {
   private e = new THREE.Euler();
   private v = { x: 0, z: 0 };
 
+  private textures: THREE.Texture[];
+
   constructor(
     private sim: TiltSim,
     global: GlobalUniforms,
+    readonly table: Table,
   ) {
+    const { def, cols: COLS, rows: ROWS, width: WIDTH, depth: DEPTH } = table;
+    const cellAt = (c: number, r: number) => table.cellAt(c, r);
     const cell = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     cell.needsUpdate = true;
     const shore = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
     shore.needsUpdate = true;
+    this.textures = [cell, shore];
     const district = makeDistrictUniforms(cell, shore, [0, 0], [WIDTH, DEPTH]);
     const world = makeWorldMaterial(global, district);
     const wood = makeWorldMaterial(global, district, { gates: { uGate: { value: Array.from({ length: MAX_GATES }, () => new THREE.Vector4()) } } });
@@ -94,35 +103,23 @@ export class TiltView {
     g.ground = BASE;
     g.box(0, BASE - 0.7, 0, WIDTH, BASE, DEPTH, '#8a6a4c');
 
-    // ---- Mill house on the yard, with trees and a bench.
-    g.kind = 0;
-    g.ground = 1.05;
-    g.box(7.35, 1.05, 0.9, 9.25, 2.45, 3.1, P.plaster[1]);
-    g.kind = 5;
-    g.gable(7.35, 0.9, 9.25, 3.1, 2.45, 0.75, 'x', P.terracotta[0], P.plaster[1], 0.1);
-    g.kind = 0;
-    g.box(8.15, 1.05, 3.1, 8.45, 1.6, 3.14, P.door[1]);
-    g.box(8.0, 2.45 + 0.3, 1.7, 8.25, 3.45, 1.95, P.plaster[3]);
-    const rand = mulberry(11);
-    g.kind = KIND_BLOOM;
-    for (const [x, z, s] of [[7.6, 3.6, 0.34], [9.0, 3.75, 0.28], [7.4, 0.55, 0.22]] as const) {
-      g.ground = 1.05;
-      g.cylinder(x, 1.05, z, 0.045, 0.35 * s * 3, P.wood, 6);
-      g.puff(x, 1.05 + s * 2.2, z, s, pick(P.tree, rand()), 0.9, 0.16, Math.floor(rand() * 99), 1);
-    }
+    // ---- The table's own houses, trees and frames.
+    const wg = new GeoBuilder();
+    def.decorate(g, wg);
     // Wheel frames: posts either side and an axle.
-    const spans = WHEELS.map(wheelSpan);
+    const WHEELS = def.wheels;
+    const spans = WHEELS.map((w) => table.wheelSpan(w));
     g.kind = 0;
     for (const [w, sp] of spans.entries()) {
-      const def = WHEELS[w];
+      const wd = WHEELS[w];
       const sill = cellAt(sp.c0, sp.r0).height;
       const cx = ((sp.c0 + sp.c1 + 1) / 2) * CELL;
       const cz = ((sp.r0 + sp.r1 + 1) / 2) * CELL;
-      const half = (def.axis === 'z' ? sp.c1 - sp.c0 + 1 : sp.r1 - sp.r0 + 1) * CELL * 0.5;
+      const half = (wd.axis === 'z' ? sp.c1 - sp.c0 + 1 : sp.r1 - sp.r0 + 1) * CELL * 0.5;
       const ay = sill + WHEEL_R - 0.04;
       for (const side of [-1, 1]) {
-        const px = def.axis === 'z' ? cx + side * (half + 0.04) : cx;
-        const pz = def.axis === 'z' ? cz : cz + side * (half + 0.04);
+        const px = wd.axis === 'z' ? cx + side * (half + 0.04) : cx;
+        const pz = wd.axis === 'z' ? cz : cz + side * (half + 0.04);
         g.box(px - 0.05, sill, pz - 0.05, px + 0.05, ay + 0.12, pz + 0.05, P.woodDark);
       }
     }
@@ -130,34 +127,50 @@ export class TiltView {
 
     // ---- Wheels.
     for (const [w, sp] of spans.entries()) {
-      const def = WHEELS[w];
+      const wd = WHEELS[w];
       const sill = cellAt(sp.c0, sp.r0).height;
-      const width = (def.axis === 'z' ? sp.c1 - sp.c0 + 1 : sp.r1 - sp.r0 + 1) * CELL - 0.1;
+      const width = (wd.axis === 'z' ? sp.c1 - sp.c0 + 1 : sp.r1 - sp.r0 + 1) * CELL - 0.1;
       const wg = new GeoBuilder();
       buildWheel(wg, width);
       const spinner = mesh(wg.build(), wood, true);
       const pivot = new THREE.Group();
       pivot.position.set(((sp.c0 + sp.c1 + 1) / 2) * CELL, sill + WHEEL_R - 0.04, ((sp.r0 + sp.r1 + 1) / 2) * CELL);
-      if (def.axis === 'x') pivot.rotation.y = Math.PI / 2;
+      if (wd.axis === 'x') pivot.rotation.y = Math.PI / 2;
       pivot.add(spinner);
       this.group.add(pivot);
       this.wheels.push({ pivot, spinner, angle: 0, speed: 0 });
     }
 
-    // ---- Flour sacks on pallets.
-    for (const [n, s] of SACKS.entries()) {
+    // ---- Goods on pallets: flour sacks, or bolts of cloth.
+    for (const [n, st] of def.stores.entries()) {
       const sg = new GeoBuilder();
-      const y = cellAt(s.c0, s.r0).height;
-      const x0 = s.c0 * CELL + 0.15, x1 = (s.c1 + 1) * CELL - 0.15, z0 = s.r0 * CELL + 0.15, z1 = (s.r1 + 1) * CELL - 0.15;
+      sg.kind = KIND_DRY;
+      const y = cellAt(st.c0, st.r0).height;
+      const x0 = st.c0 * CELL + 0.15, x1 = (st.c1 + 1) * CELL - 0.15, z0 = st.r0 * CELL + 0.15, z1 = (st.r1 + 1) * CELL - 0.15;
       sg.box(x0, y, z0, x1, y + 0.06, z1, P.wood);
       const r2 = mulberry(40 + n);
-      const cols = Math.max(2, Math.round((x1 - x0) / 0.3));
-      const rows = Math.max(1, Math.round((z1 - z0) / 0.34));
-      for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) {
-        const sx = x0 + ((a + 0.5) * (x1 - x0)) / cols;
-        const sz = z0 + ((b + 0.5) * (z1 - z0)) / rows;
-        sg.puff(sx, y + 0.06 + 0.11, sz, 0.15, r2() < 0.5 ? '#d8c49c' : '#cdb68c', 0.62, 0.12, Math.floor(r2() * 99), 1);
-        if ((a + b) % 2 === 0) sg.puff(sx + 0.04, y + 0.06 + 0.3, sz - 0.03, 0.14, '#ddcba6', 0.6, 0.12, Math.floor(r2() * 99), 1);
+      if (def.goods === 'flour') {
+        const cols = Math.max(2, Math.round((x1 - x0) / 0.3));
+        const rows = Math.max(1, Math.round((z1 - z0) / 0.34));
+        for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) {
+          const sx = x0 + ((a + 0.5) * (x1 - x0)) / cols;
+          const sz = z0 + ((b + 0.5) * (z1 - z0)) / rows;
+          sg.puff(sx, y + 0.06 + 0.11, sz, 0.15, r2() < 0.5 ? '#d8c49c' : '#cdb68c', 0.62, 0.12, Math.floor(r2() * 99), 1);
+          if ((a + b) % 2 === 0) sg.puff(sx + 0.04, y + 0.06 + 0.3, sz - 0.03, 0.14, '#ddcba6', 0.6, 0.12, Math.floor(r2() * 99), 1);
+        }
+      } else {
+        // Rolls lying along x, a row of them with a second row resting in the gaps.
+        const R = 0.105;
+        const rows = Math.max(1, Math.round((z1 - z0) / (R * 2.3)));
+        const pitch = (z1 - z0) / rows;
+        for (let b = 0; b < rows; b++) {
+          const inset = r2() * 0.08;
+          sg.log(x0 + 0.03 + inset, x1 - 0.03 - r2() * 0.08, y + 0.06 + R, z0 + (b + 0.5) * pitch, R, pick(DYES, r2()), 10);
+        }
+        for (let b = 0; b < rows - 1; b++) {
+          const lift = Math.sqrt(Math.max(0, 4 * R * R - (pitch * pitch) / 4));
+          sg.log(x0 + 0.1, x1 - 0.1 - r2() * 0.1, y + 0.06 + R + lift, z0 + (b + 1) * pitch, R, pick(DYES, r2()), 10);
+        }
       }
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
       this.sacks.push(mat);
@@ -165,12 +178,7 @@ export class TiltView {
     }
 
     // ---- Lamps: two by each wheel, lit as it wakes, and the mill's windows for the end.
-    const lamps: [number, number, number, number][] = [
-      // x, z, owner wheel, base height
-      [3.9, 4.3, 0, 1.45], [6.6, 4.3, 0, 1.45],
-      [1.75, 8.7, 1, 1.45], [0.25, 7.5, 1, 1.7],
-      [6.25, 9.8, 2, 1.45], [6.25, 12.7, 2, 1.45],
-    ];
+    const lamps = def.lamps;
     const lg = new GeoBuilder();
     const glowPos: number[] = [];
     for (const [x, z, owner, y] of lamps) {
@@ -214,28 +222,19 @@ void main() {
     glows.frustumCulled = false;
     glows.renderOrder = 5;
     this.group.add(glows);
-    const wg = new GeoBuilder();
-    for (const x of [7.7, 8.9]) {
-      wg.box(x - 0.17, 1.95, 3.1, x + 0.17, 2.25, 3.13, '#ffffff');
-      wg.box(x - 0.17, 1.35, 3.1, x + 0.17, 1.62, 3.13, '#ffffff');
-    }
-    wg.box(9.25, 1.9, 1.6, 9.28, 2.2, 2.1, '#ffffff');
     this.windows = new THREE.MeshBasicMaterial({ color: P.window });
-    this.group.add(mesh(wg.build(), this.windows, false));
+    if (wg.vertexCount > 0) this.group.add(mesh(wg.build(), this.windows, false));
 
     // ---- Floating debris: planks and barrels, carried by the water.
-    const r3 = mulberry(77);
-    for (let k = 0; k < 18; k++) {
-      const inPond = k < 11;
-      const x = inPond ? 1 + r3() * 5 : 1 + r3() * 8;
-      const z = inPond ? 0.8 + r3() * 2.8 : 5 + r3() * 7.5;
-      this.debris.push({ x, z, vx: 0, vz: 0, yaw: r3() * 6.28, spin: 0, y: 0, kind: k % 3 === 0 ? 1 : 0, phase: r3() * 6.28 });
+    for (const area of def.debris) for (let k = 0; k < area.n; k++) {
+      this.debris.push({ x: 0, z: 0, vx: 0, vz: 0, yaw: 0, spin: 0, y: 0, kind: this.debris.length % 3 === 0 ? 1 : 0, phase: 0 });
     }
+    this.resetDebris();
     const plankGeo = new THREE.BoxGeometry(0.42, 0.045, 0.1);
     const barrelGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.26, 10);
     barrelGeo.rotateZ(Math.PI / 2);
-    this.planks = new THREE.InstancedMesh(plankGeo, new THREE.MeshLambertMaterial({ color: '#8a6446' }), this.debris.length);
-    this.barrels = new THREE.InstancedMesh(barrelGeo, new THREE.MeshLambertMaterial({ color: '#7d5a3c' }), this.debris.length);
+    this.planks = new THREE.InstancedMesh(plankGeo, new THREE.MeshLambertMaterial({ color: '#8a6446' }), Math.max(1, this.debris.length));
+    this.barrels = new THREE.InstancedMesh(barrelGeo, new THREE.MeshLambertMaterial({ color: '#7d5a3c' }), Math.max(1, this.debris.length));
     for (const im of [this.planks, this.barrels]) {
       im.castShadow = true;
       im.frustumCulled = false;
@@ -289,9 +288,9 @@ void main() {
       const nzp = p.z + p.vz * dt;
       const kx = at(nxp, p.z);
       const kz = at(p.x, nzp);
-      if (b[kx] < surface - 0.04 && nxp > 0.3 && nxp < WIDTH - 0.3) p.x = nxp;
+      if (b[kx] < surface - 0.04 && nxp > 0.3 && nxp < this.table.width - 0.3) p.x = nxp;
       else p.vx *= -0.3;
-      if (b[kz] < surface - 0.04 && nzp > 0.3 && nzp < DEPTH - 0.3) p.z = nzp;
+      if (b[kz] < surface - 0.04 && nzp > 0.3 && nzp < this.table.depth - 0.3) p.z = nzp;
       else p.vz *= -0.3;
       p.yaw += p.spin * dt;
       const k2 = at(p.x, p.z);
@@ -329,14 +328,28 @@ void main() {
   /** Reset the debris to where it started. */
   resetDebris(): void {
     const r3 = mulberry(77);
-    this.debris.forEach((p, k) => {
-      const inPond = k < 11;
-      p.x = inPond ? 1 + r3() * 5 : 1 + r3() * 8;
-      p.z = inPond ? 0.8 + r3() * 2.8 : 5 + r3() * 7.5;
+    let k = 0;
+    for (const area of this.table.def.debris) for (let n = 0; n < area.n; n++) {
+      const p = this.debris[k++];
+      p.x = area.x0 + r3() * (area.x1 - area.x0);
+      p.z = area.z0 + r3() * (area.z1 - area.z0);
       p.yaw = r3() * 6.28;
-      r3();
+      p.phase = r3() * 6.28;
       p.vx = p.vz = p.spin = 0;
+      p.y = this.sim.b[Math.floor(p.z / this.sim.dx) * this.sim.nx + Math.floor(p.x / this.sim.dx)];
+    }
+  }
+
+  /** Free the GPU resources of everything this view made. */
+  dispose(): void {
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+      else mat?.dispose();
     });
+    for (const t of this.textures) t.dispose();
   }
 }
 

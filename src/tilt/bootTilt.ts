@@ -4,7 +4,8 @@ import { LAYER_TRANSPARENT } from '../render/PostFX';
 import { loadMaterialTextures } from '../render/materialTextures';
 import { Motes } from '../render/Motes';
 import { Stage } from '../render/Stage';
-import { DEPTH, POND, SACKS, SUB, WHEELS, WIDTH, simTerrain, wheelSpan } from './level';
+import { SUB, Table, fillTable } from './table';
+import { TABLES } from './tables';
 import { TiltSim } from './TiltSim';
 import { TiltView } from './TiltView';
 import './tilt.css';
@@ -24,26 +25,32 @@ const SOAK = 0.03;
 export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
   const stage = new Stage(canvas);
   void loadMaterialTextures(stage.global).catch((e) => console.warn(e));
-  const t = simTerrain();
-  const sim = new TiltSim(t.nx, t.nz, t.dx, t.terrain);
-  const view = new TiltView(sim, stage.global);
-  stage.scene.add(view.group);
-  const box = new THREE.Box3(new THREE.Vector3(0, -1.5, 0), new THREE.Vector3(WIDTH, 3, DEPTH));
-  stage.initSky(box);
+  const tables = TABLES.map((d) => new Table(d));
+  // ?tilt=2 opens the second table.
+  const asked = Number.parseInt(new URLSearchParams(location.search).get('tilt') ?? '', 10);
+  let index = Number.isFinite(asked) ? THREE.MathUtils.clamp(asked - 1, 0, tables.length - 1) : 0;
+  let table = tables[index];
+
+  const span = new THREE.Vector2(Math.max(...tables.map((t) => t.width)), Math.max(...tables.map((t) => t.depth)));
+  stage.initSky(new THREE.Box3(new THREE.Vector3(0, -1.5, 0), new THREE.Vector3(span.x, 3, span.y)));
   const motes = new Motes(stage.global);
   stage.scene.add(motes.points);
-  stage.scene.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (m && !Array.isArray(m) && m.transparent) o.layers.set(LAYER_TRANSPARENT);
-  });
+  const sortLayers = (root: THREE.Object3D) =>
+    root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && !Array.isArray(m) && m.transparent) o.layers.set(LAYER_TRANSPARENT);
+    });
+  sortLayers(stage.scene);
 
   const rig = stage.rig;
-  rig.bounds.set(new THREE.Vector2(-5, -5), new THREE.Vector2(WIDTH + 5, DEPTH + 5));
   rig.goal.yaw = rig.yaw = YAW;
-  const fitZoom = () => Math.min(1.15, (0.92 * 10) / (WIDTH * Math.cos(YAW) + DEPTH * Math.abs(Math.sin(YAW)) * 0.35));
-  rig.jumpTo({ x: WIDTH / 2, z: DEPTH / 2 + 1.2, zoom: fitZoom() });
-  rig.goal.yaw = rig.yaw = YAW;
-  rig.tiltPivot.set(WIDTH / 2, 0.4, DEPTH / 2);
+  const fitZoom = () => Math.min(1.15, (0.86 * 10) / (table.width * Math.cos(YAW) + table.depth * Math.abs(Math.sin(YAW)) * 0.35));
+  const frameTable = () => {
+    rig.bounds.set(new THREE.Vector2(-5, -5), new THREE.Vector2(table.width + 5, table.depth + 5));
+    rig.jumpTo({ x: table.width / 2, z: table.depth / 2 + 1.2, zoom: fitZoom() });
+    rig.goal.yaw = rig.yaw = YAW;
+    rig.tiltPivot.set(table.width / 2, 0.4, table.depth / 2);
+  };
   window.addEventListener('resize', () => {
     rig.goal.zoom = fitZoom();
   });
@@ -53,14 +60,16 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
   stage.post.params.strength = 0.7;
   const audio = new AudioEngine();
   audio.setEnabled(true, true);
-  const spans = WHEELS.map(wheelSpan);
 
-  // ---- State.
-  const power = WHEELS.map(() => 0);
-  const awake = WHEELS.map(() => 0);
-  const flows = WHEELS.map(() => 0);
-  const soaked = SACKS.map(() => false);
-  const wetLook = SACKS.map(() => 0);
+  // ---- The table in play, and its state.
+  let sim!: TiltSim;
+  let view!: TiltView;
+  let spans: ReturnType<Table['wheelSpan']>[] = [];
+  let power: number[] = [];
+  let awake: number[] = [];
+  let flows: number[] = [];
+  let soaked: boolean[] = [];
+  let wetLook: number[] = [];
   let finished = false;
   let endTimer = -1;
   let acc = 0;
@@ -75,7 +84,7 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     sim.d.fill(0);
     sim.qx.fill(0);
     sim.qz.fill(0);
-    sim.fill(POND.c0 * SUB, POND.r0 * SUB, (POND.c1 + 1) * SUB - 1, (POND.r1 + 1) * SUB - 1, POND.level);
+    fillTable(table, sim);
     power.fill(0);
     awake.fill(0);
     soaked.fill(false);
@@ -85,11 +94,39 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     pull.set(0, 0);
     view.resetDebris();
     view.setWindows(0);
-    WHEELS.forEach((_, w) => view.setWheelLight(w, 0));
-    SACKS.forEach((_, n) => view.setSackWet(n, 0));
+    table.def.wheels.forEach((_, w) => view.setWheelLight(w, 0));
+    table.def.stores.forEach((_, n) => view.setSackWet(n, 0));
     stage.sky.target = 0.25;
+    stage.sky.lanternOverride = null;
+    audio.setMusic(1);
     hud.end.classList.remove('show');
     refresh();
+  };
+
+  /** Swap in another table: a fresh simulation, view and HUD, the stage and input kept. */
+  const load = (i: number) => {
+    index = i;
+    table = tables[i];
+    if (view) {
+      stage.scene.remove(view.group);
+      view.dispose();
+    }
+    const t = table.simTerrain();
+    sim = new TiltSim(t.nx, t.nz, t.dx, t.terrain);
+    view = new TiltView(sim, stage.global, table);
+    stage.scene.add(view.group);
+    sortLayers(view.group);
+    const { wheels, stores } = table.def;
+    spans = wheels.map((w) => table.wheelSpan(w));
+    power = wheels.map(() => 0);
+    awake = wheels.map(() => 0);
+    flows = wheels.map(() => 0);
+    soaked = stores.map(() => false);
+    wetLook = stores.map(() => 0);
+    acc = 0;
+    setHudTable(hud, table, i, tables.length);
+    frameTable();
+    reset();
   };
 
   // ---- HUD.
@@ -103,15 +140,28 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     audio.play('rewind');
     reset();
   });
+  hud.next.addEventListener('click', () => {
+    audio.play('rewind');
+    load((index + 1) % tables.length);
+  });
+  hud.tabs.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-table]');
+    if (!b) return;
+    audio.unlock();
+    const i = Number(b.dataset.table);
+    if (i === index) return;
+    audio.play('rewind');
+    load(i);
+  });
   const refresh = () => {
-    WHEELS.forEach((w, i) => {
+    table.def.wheels.forEach((w, i) => {
       const f = Math.min(1, power[i] / w.target);
       hud.meters[i].style.setProperty('--fill', `${f * 360}deg`);
       hud.meters[i].classList.toggle('awake', f >= 1);
     });
     const dry = soaked.filter((s) => !s).length;
     hud.flour.forEach((el, n) => el.classList.toggle('wet', soaked[n]));
-    hud.flourText.textContent = `${dry} of ${SACKS.length} dry`;
+    hud.flourText.textContent = `${dry} of ${soaked.length} dry`;
   };
 
   // ---- Input: drag anywhere to tilt; arrows or WASD; phone motion when allowed.
@@ -210,7 +260,7 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     while (acc >= STEP) {
       sim.step(STEP, sx, sz);
       spans.forEach((sp, w) => {
-        const q = WHEELS[w].axis === 'z' ? sim.flowZ(sp.edge, sp.from, sp.to) : sim.flowX(sp.edge, sp.from, sp.to);
+        const q = table.def.wheels[w].axis === 'z' ? sim.flowZ(sp.edge, sp.from, sp.to) : sim.flowX(sp.edge, sp.from, sp.to);
         flows[w] += q;
         power[w] += Math.abs(q) * STEP;
       });
@@ -221,7 +271,7 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
 
     // Wheels wake once enough water has passed; flour soaks if water reaches it.
     let woke = false;
-    WHEELS.forEach((wd, w) => {
+    table.def.wheels.forEach((wd, w) => {
       if (power[w] >= wd.target && awake[w] === 0) {
         awake[w] = 0.001;
         woke = true;
@@ -232,7 +282,7 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
         view.setWheelLight(w, awake[w]);
       }
     });
-    SACKS.forEach((s, k) => {
+    table.def.stores.forEach((s, k) => {
       if (!soaked[k]) {
         let m = 0;
         for (let j = s.r0 * SUB; j < (s.r1 + 1) * SUB; j++) for (let i = s.c0 * SUB; i < (s.c1 + 1) * SUB; i++) m = Math.max(m, sim.d[j * sim.nx + i]);
@@ -252,7 +302,7 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
       stage.sky.target = 0.25 + count * 0.22;
       audio.setMusic(1 + count * 0.3);
       refresh();
-      if (count === WHEELS.length && !finished) {
+      if (count === table.def.wheels.length && !finished) {
         finished = true;
         endTimer = 2.5;
       }
@@ -263,7 +313,9 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
       view.setWindows(Math.min(1, 1 - endTimer / 2.5));
       if (endTimer <= 0) {
         const dry = soaked.filter((s) => !s).length;
-        hud.endFlour.textContent = dry === SACKS.length ? 'Every sack of flour kept dry.' : `Flour kept dry: ${dry} of ${SACKS.length}.`;
+        const all = soaked.length;
+        const goods = table.def.goods === 'flour' ? ['Every sack of flour kept dry.', 'Flour'] : ['Every bolt of cloth kept dry.', 'Cloth'];
+        hud.endFlour.textContent = dry === all ? goods[0] : `${goods[1]} kept dry: ${dry} of ${all}.`;
         hud.end.classList.add('show');
         stage.sky.lanternOverride = 1;
       }
@@ -278,15 +330,27 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
     audio.update(dt, { gulls: true });
   });
   document.addEventListener('visibilitychange', () => audio.suspend(document.hidden));
-  reset();
+  load(index);
   stage.start();
 
   window.__tw = {
     stage,
-    sim,
-    view,
-    power,
-    soaked,
+    get sim() {
+      return sim;
+    },
+    get view() {
+      return view;
+    },
+    get power() {
+      return power;
+    },
+    get soaked() {
+      return soaked;
+    },
+    get table() {
+      return index;
+    },
+    load,
     /** Hold a tilt from script (screen x right, y up), or null to hand back to input. */
     setPull(x: number | null, y = 0) {
       scripted.v = x === null ? null : new THREE.Vector2(x, y);
@@ -296,6 +360,12 @@ export function bootTilt(canvas: HTMLCanvasElement, ui: HTMLDivElement): void {
 }
 
 interface Hud {
+  district: HTMLElement;
+  name: HTMLElement;
+  caption: HTMLElement;
+  tabs: HTMLElement;
+  meterRow: HTMLElement;
+  flourRow: HTMLElement;
   meters: HTMLElement[];
   flour: HTMLElement[];
   flourText: HTMLElement;
@@ -305,25 +375,27 @@ interface Hud {
   bubble: HTMLElement;
   toast: HTMLElement;
   end: HTMLElement;
+  endTitle: HTMLElement;
+  endText: HTMLElement;
   endFlour: HTMLElement;
   again: HTMLButtonElement;
+  next: HTMLButtonElement;
 }
 
 function buildHud(ui: HTMLDivElement): Hud {
   ui.innerHTML = /* html */ `
 <div class="hud tilt-hud">
   <div class="hud-place">
-    <div class="hud-district">Mill Steps · prototype</div>
-    <div class="hud-beat">Tilt the table</div>
-    <div class="hud-caption show">Slosh the water through all three mill wheels. Keep the flour dry.</div>
+    <div class="hud-district"></div>
+    <div class="hud-beat"></div>
+    <div class="hud-caption show"></div>
+    <div class="tilt-tabs" role="tablist"></div>
   </div>
   <button class="glass tilt-restart" aria-label="Start over">↺</button>
   <div class="tilt-bottom">
     <div class="glass tilt-panel">
-      <div class="tilt-meters">
-        ${WHEELS.map((w) => `<div class="tilt-meter" title="${w.name}"><span></span></div>`).join('')}
-      </div>
-      <div class="tilt-flour">${SACKS.map(() => '<i></i>').join('')}<b></b></div>
+      <div class="tilt-meters"></div>
+      <div class="tilt-flour"><span></span><b></b></div>
     </div>
     <div class="glass tilt-level"><div class="tilt-bubble"></div></div>
   </div>
@@ -331,16 +403,25 @@ function buildHud(ui: HTMLDivElement): Hud {
   <div class="tilt-hint">Drag anywhere to tilt the table</div>
   <div class="glass tilt-toast"></div>
   <div class="glass tilt-end">
-    <h2>The wheels are turning</h2>
-    <p>The mill has water again, and the lamps are lit.</p>
+    <h2></h2>
+    <p class="tilt-end-text"></p>
     <p class="tilt-end-flour"></p>
-    <button class="btn-main">Play again</button>
+    <div class="tilt-end-buttons">
+      <button class="btn btn-main tilt-next">Next table</button>
+      <button class="btn btn-quiet tilt-again">Play again</button>
+    </div>
   </div>
 </div>`;
   const q = <T extends HTMLElement>(s: string) => ui.querySelector(s) as T;
   return {
-    meters: [...ui.querySelectorAll<HTMLElement>('.tilt-meter')],
-    flour: [...ui.querySelectorAll<HTMLElement>('.tilt-flour i')],
+    district: q('.hud-district'),
+    name: q('.hud-beat'),
+    caption: q('.hud-caption'),
+    tabs: q('.tilt-tabs'),
+    meterRow: q('.tilt-meters'),
+    flourRow: q('.tilt-flour span'),
+    meters: [],
+    flour: [],
     flourText: q('.tilt-flour b'),
     restart: q('.tilt-restart'),
     motion: q('.tilt-motion'),
@@ -348,9 +429,31 @@ function buildHud(ui: HTMLDivElement): Hud {
     bubble: q('.tilt-bubble'),
     toast: q('.tilt-toast'),
     end: q('.tilt-end'),
+    endTitle: q('.tilt-end h2'),
+    endText: q('.tilt-end-text'),
     endFlour: q('.tilt-end-flour'),
-    again: q('.tilt-end button'),
+    again: q('.tilt-again'),
+    next: q('.tilt-next'),
   };
+}
+
+/** Point the HUD at a table: its names, a meter per wheel, an icon per stack of goods, the end card's words. */
+function setHudTable(hud: Hud, table: Table, index: number, count: number): void {
+  const { def } = table;
+  hud.district.textContent = `Tilt the table · ${index + 1} of ${count}`;
+  hud.name.textContent = def.name;
+  hud.caption.textContent = def.caption;
+  hud.tabs.innerHTML = TABLES.map(
+    (t, i) => `<button class="glass${i === index ? ' on' : ''}" data-table="${i}" role="tab" aria-selected="${i === index}" title="${t.name}">${i + 1}</button>`,
+  ).join('');
+  hud.meterRow.innerHTML = def.wheels.map((w) => `<div class="tilt-meter" title="${w.name}"><span></span></div>`).join('');
+  hud.meters = [...hud.meterRow.querySelectorAll<HTMLElement>('.tilt-meter')];
+  hud.flourRow.innerHTML = def.stores.map(() => `<i class="${def.goods}"></i>`).join('');
+  hud.flour = [...hud.flourRow.querySelectorAll<HTMLElement>('i')];
+  hud.endTitle.textContent = def.endTitle;
+  hud.endText.textContent = def.endText;
+  hud.next.textContent = index + 1 < count ? 'Next table' : 'Back to the first table';
+  hud.end.classList.remove('show');
 }
 
 let toastTimer = 0;

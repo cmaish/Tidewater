@@ -60,15 +60,26 @@ these ways:
 
 - `?play` skips the title card. So does `?shots`, which the screenshot script uses.
 - For testing, `window.__tw` has hooks such as `finish()`, `evening()`, `look(x, z, zoom)` and `tapGate(id)`.
-- `?tilt` opens the tilt-the-table prototype instead of the game (see below).
+- `?tilt` opens the tilt-the-table prototype instead of the game (see below); `?tilt=2` opens its second table.
 
-**Tilt prototype ("Mill Steps"):** an experiment with a different kind of play. The whole table tilts, and the water
-sloshes across three terraces. Drive all three mill wheels and keep the three stacks of flour dry. To tilt, drag
-anywhere (the further you drag, the steeper the tilt), use the arrows or WASD, or tap "Use motion" to tilt the
-phone itself. The ↺ button pours the pond back. Its code is in `src/tilt/`: a shallow-water solver on a 40×56 grid
-(`TiltSim.ts`, unit tested), the table and its props (`TiltView.ts`), the water surface (`TiltWater.ts`), the
-level map (`level.ts`) and the loop and HUD (`bootTilt.ts`). It shares the renderer, sky, textures and audio with
-the game.
+**Tilt prototype:** an experiment with a different kind of play. The whole table tilts and the water sloshes
+across it. To tilt, drag anywhere (the further you drag, the steeper the tilt), use the arrows or WASD, or tap
+"Use motion" to tilt the phone itself. The ↺ button starts the table again; the numbered buttons under the title
+switch tables. There are two:
+
+1. **Mill Steps:** slosh a mill pond down three terraces through three wheels, then rock the harbour to keep the
+   last one turning. Keep the flour dry.
+2. **Weavers' Flume:** steer the water down a zigzag flume: over a sill, north past a wheel, through a one-cell
+   gap and into the dye pool. Each corner has a low wall with cloth drying behind it, so tilting straight into a
+   corner throws the water over the wall. Angle the tilt towards the way out instead.
+
+The code is in `src/tilt/`: a shallow-water solver on a 40×56 grid (`TiltSim.ts`, unit tested), the table format
+(`table.ts`) and the tables themselves (`tables/`), the table and its props (`TiltView.ts`), the water surface
+(`TiltWater.ts`), and the loop and HUD (`bootTilt.ts`). A table is a character map with a legend of heights, its
+wheels, the stacks of goods to keep dry, its starting water, lamps, debris and a `decorate` function for houses and
+trees. The tests check that each table's water sits still when the table is level, and that a careful line through
+the flume wakes every wheel without wetting the cloth. The prototype shares the renderer, sky, textures and audio
+with the game.
 
 ## Test on a phone over your LAN
 
