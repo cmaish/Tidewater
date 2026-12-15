@@ -90,6 +90,8 @@ export const WEAVERS_FLUME: TableDef = {
     { x0: 8.15, z0: 0.7, x1: 9.35, z1: 10.3, n: 10 },
     { x0: 0.8, z0: 7.4, x1: 3.2, z1: 11.6, n: 7 },
   ],
+  // Straight into the first corner instead of round it.
+  blunder: [[6, -0.5, 0.4], [3, 0, -0.9], [3, 0, 0]],
   decorate(g, wg) {
     const rand = mulberry(23);
     // The weaving shed: two storeys, its long upper windows facing the flume.
@@ -134,6 +136,9 @@ export const WEAVERS_FLUME: TableDef = {
     frame(g, 4.12, 5.38, 11.72, 0.2, rand);
     frame(g, 6.12, 7.38, 0.56, 0.45, rand);
   },
+  // Each corner taken at an angle towards its way out.
+  solution: [[6, -0.5, 0.4], [3, -0.3, 0], [8, -0.3, -0.35], [3, -0.2, 0], [8, -0.4, 0.3], [4, -0.5, 0.2]],
+  sky: [0.35, 0.8],
   endTitle: 'The looms are running',
   endText: 'All three wheels are turning, and the weavers have light to work by.',
 };

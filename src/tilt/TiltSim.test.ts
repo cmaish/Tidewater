@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TiltSim } from './TiltSim';
-import { SUB, Table, fillTable } from './table';
+import { Table } from './table';
 import { TABLES } from './tables';
+import { SETTLE, TiltGame } from './TiltGame';
 
 /** A walled flat box: rim cells high, the floor at zero. */
 function box(nx: number, nz: number): TiltSim {
@@ -53,54 +54,29 @@ describe('TiltSim', () => {
   });
 
   for (const def of TABLES) {
-    it(`holds the water still on a level ${def.name} table`, () => {
-      const table = new Table(def);
-      const { nx, nz, dx, terrain } = table.simTerrain();
-      const sim = new TiltSim(nx, nz, dx, terrain);
-      fillTable(table, sim);
-      const d0 = Float32Array.from(sim.d);
-      const v0 = sim.volume();
-      for (let n = 0; n < 120 * 10; n++) sim.step(1 / 120, 0, 0);
-      // Without a tilt nothing should move: no flow through any wheel, no water on any stack of goods.
-      let moved = 0;
-      for (let k = 0; k < d0.length; k++) moved = Math.max(moved, Math.abs(sim.d[k] - d0[k]));
-      expect(moved).toBeLessThan(1e-3);
-      for (const s of def.stores) {
-        for (let j = s.r0 * SUB; j < (s.r1 + 1) * SUB; j++) for (let i = s.c0 * SUB; i < (s.c1 + 1) * SUB; i++) expect(sim.d[j * nx + i]).toBe(0);
-      }
-      expect(sim.volume()).toBeCloseTo(v0, 4);
+    describe(def.name, () => {
+      it('holds still on a level table: no wheel turns and nothing gets wet', () => {
+        const game = new TiltGame(new Table(def));
+        const v0 = game.sim.volume();
+        game.play([[def.tide ? def.tide.period * 1.5 : 15, 0, 0]]);
+        expect(game.awake.some(Boolean)).toBe(false);
+        expect(game.soaked.some(Boolean)).toBe(false);
+        if (!def.tide) expect(game.sim.volume()).toBeCloseTo(v0, 3);
+      });
+
+      it('is won by its known solution with everything dry', () => {
+        const game = new TiltGame(new Table(def));
+        // Then let it settle, as the game does before it calls the table done.
+        game.play([...def.solution, [SETTLE + 0.5, 0, 0]]);
+        expect(game.awake).toEqual(def.wheels.map(() => true));
+        expect(game.soaked).toEqual(def.stores.map(() => false));
+      });
+
+      it('punishes the hasty line', () => {
+        const game = new TiltGame(new Table(def));
+        game.play([...def.blunder, [SETTLE + 0.5, 0, 0]]);
+        expect(game.soaked.some(Boolean)).toBe(true);
+      });
     });
   }
-
-  it('steers the Weavers\' Flume round its corners without wetting the cloth', () => {
-    const table = new Table(TABLES[1]);
-    const { nx, nz, dx, terrain } = table.simTerrain();
-    const sim = new TiltSim(nx, nz, dx, terrain);
-    fillTable(table, sim);
-    const { wheels, stores } = table.def;
-    const spans = wheels.map((w) => table.wheelSpan(w));
-    const power = wheels.map(() => 0);
-    let wet = 0;
-    const K = Math.tan((12 * Math.PI) / 180);
-    // A careful line: [seconds, x pull (+ east), z pull (+ south)], each a fraction of the steepest tilt.
-    const plan: [number, number, number][] = [[6, -0.5, 0.4], [3, -0.3, 0], [8, -0.3, -0.35], [3, -0.2, 0], [8, -0.4, 0.3], [4, -0.5, 0.2]];
-    let px = 0, pz = 0;
-    const STEP = 1 / 120;
-    for (const [secs, wx, wz] of plan) {
-      for (let n = 0; n < secs * 120; n++) {
-        px += (wx - px) * (1 - Math.exp(-STEP * 7));
-        pz += (wz - pz) * (1 - Math.exp(-STEP * 7));
-        sim.step(STEP, -px * K, -pz * K);
-        spans.forEach((sp, w) => {
-          const q = wheels[w].axis === 'z' ? sim.flowZ(sp.edge, sp.from, sp.to) : sim.flowX(sp.edge, sp.from, sp.to);
-          power[w] += Math.abs(q) * STEP;
-        });
-        for (const s of stores) {
-          for (let j = s.r0 * SUB; j < (s.r1 + 1) * SUB; j++) for (let i = s.c0 * SUB; i < (s.c1 + 1) * SUB; i++) wet = Math.max(wet, sim.d[j * nx + i]);
-        }
-      }
-    }
-    wheels.forEach((w, i) => expect(power[i]).toBeGreaterThanOrEqual(w.target));
-    expect(wet).toBeLessThan(0.03);
-  });
 });

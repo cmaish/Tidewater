@@ -7,7 +7,22 @@ import type { GeoBuilder } from '../render/geometry';
 export const CELL = 0.5;
 export const SUB = 2;
 
-export type Surface = 'rim' | 'wall' | 'low' | 'sill' | 'pond' | 'yard' | 'setts' | 'quay' | 'harbour' | 'flume' | 'garden';
+export type Surface =
+  | 'rim'
+  | 'wall'
+  | 'low'
+  | 'hedge'
+  | 'sill'
+  | 'pond'
+  | 'yard'
+  | 'setts'
+  | 'quay'
+  | 'harbour'
+  | 'flume'
+  | 'garden'
+  | 'meadow'
+  | 'sand'
+  | 'gravel';
 
 export interface CellType {
   height: number;
@@ -36,7 +51,32 @@ export interface Rect {
 export const DYES = ['#b04a3c', '#3d5a87', '#d4ae45', '#6f93b5', '#eadfca', '#8c5a7a'];
 
 /** What must stay dry. */
-export type Goods = 'flour' | 'cloth';
+export type Goods = 'flour' | 'cloth' | 'hay' | 'paper' | 'tea' | 'wool' | 'salt' | 'malt' | 'books' | 'cargo';
+
+/** Things that float: planks and barrels from the yards, ducks, lily pads, paper lanterns. */
+export type DebrisKind = 'plank' | 'barrel' | 'duck' | 'lily' | 'lantern';
+
+/** A sluice gate: its cells start at their legend height and drop to `open` when a wheel wakes. */
+export interface GateDef {
+  char: string;
+  /** Height of the channel floor once open. */
+  open: number;
+  /** The wheel whose waking opens it. */
+  wheel: number;
+  /** Which way the water crosses it. */
+  axis: 'x' | 'z';
+}
+
+/** The sea at the edge of a table, rising and falling. Water that leaves the region is made up by the tide. */
+export interface TideDef extends Rect {
+  low: number;
+  high: number;
+  /** Seconds from low water to low water. */
+  period: number;
+}
+
+/** One move of a known solution: hold this tilt (world x east, z south, as fractions of the steepest) for seconds. */
+export type Move = [seconds: number, x: number, z: number];
 
 export interface TableDef {
   id: string;
@@ -52,8 +92,16 @@ export interface TableDef {
   fills: (Rect & { level: number })[];
   /** Lamps: x, z, the wheel that lights them, and the height they stand on. */
   lamps: [number, number, number, number][];
-  /** Floating debris: world-space areas to scatter it in, and how many pieces in each. */
-  debris: { x0: number; z0: number; x1: number; z1: number; n: number }[];
+  /** Floating debris: world-space areas to scatter it in, how many pieces in each, and of what (cycled). */
+  debris: { x0: number; z0: number; x1: number; z1: number; n: number; kinds?: DebrisKind[] }[];
+  gates?: GateDef[];
+  tide?: TideDef;
+  /** Time of day at the start and once every wheel is turning (0 morning, 0.4 noon, 0.75 afternoon, 1 dusk). */
+  sky?: [number, number];
+  /** A careful line that wakes every wheel and keeps the goods dry; the tests replay it. */
+  solution: Move[];
+  /** The obvious hasty line, which the tests check gets something wet: proof the table has a catch. */
+  blunder: Move[];
   /** Houses, trees and frames, and (into the second builder) the windows that light up at the end. */
   decorate(g: GeoBuilder, windows: GeoBuilder): void;
   endTitle: string;

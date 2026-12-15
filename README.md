@@ -60,26 +60,50 @@ these ways:
 
 - `?play` skips the title card. So does `?shots`, which the screenshot script uses.
 - For testing, `window.__tw` has hooks such as `finish()`, `evening()`, `look(x, z, zoom)` and `tapGate(id)`.
-- `?tilt` opens the tilt-the-table prototype instead of the game (see below); `?tilt=2` opens its second table.
+- `?tilt` opens the tilt-the-table prototype instead of the game (see below); `?tilt=4` opens its fourth table.
 
 **Tilt prototype:** an experiment with a different kind of play. The whole table tilts and the water sloshes
 across it. To tilt, drag anywhere (the further you drag, the steeper the tilt), use the arrows or WASD, or tap
-"Use motion" to tilt the phone itself. The ↺ button starts the table again; the numbered buttons under the title
-switch tables. There are two:
+"Use motion" to tilt the phone itself. Wake every wheel without wetting the goods. The ↺ button starts the table
+again; the numbered buttons under the title switch tables, and they remember which tables you've finished, and
+which you finished dry. There are ten, each built around one idea:
 
 1. **Mill Steps:** slosh a mill pond down three terraces through three wheels, then rock the harbour to keep the
    last one turning. Keep the flour dry.
-2. **Weavers' Flume:** steer the water down a zigzag flume: over a sill, north past a wheel, through a one-cell
-   gap and into the dye pool. Each corner has a low wall with cloth drying behind it, so tilting straight into a
-   corner throws the water over the wall. Angle the tilt towards the way out instead.
+2. **Weavers' Flume:** steer the water round the corners of a zigzag flume and through a one-cell gap. Tilt
+   straight into a corner and it goes over the wall onto the cloth.
+3. **Hay Meadow:** pour a lake out through three races, easing each tilt off; let go at once and the rebound
+   swamps the haystacks on their hummocks.
+4. **Paper Mill:** each wheel lifts a sluice gate. The first opens the dam, so lean away from the rush.
+5. **Snail Garden:** stir the table in circles to chase water round a loop of rill, in time with it.
+6. **Rocking Weir:** no tilt is steep enough to top the weirs. Rock the table in time with the pond's own slosh.
+7. **Tide Mill:** the tide comes and goes. Fill the ponds at high water, empty them at low, and keep off the
+   salt pans while the sea is up.
+8. **Brewery Yards:** two bodies of water and one table. Move them in the right order.
+9. **Printer's Stairs:** carry the water up a stone stair, leaning harder as it climbs, but not so hard that it
+   arrives at the top in a rush.
+10. **Harbour Lights:** at dusk, everything at once: bring the tide in, open the gates, float the lanterns and send
+    them out to sea.
 
-The code is in `src/tilt/`: a shallow-water solver on a 40×56 grid (`TiltSim.ts`, unit tested), the table format
-(`table.ts`) and the tables themselves (`tables/`), the table and its props (`TiltView.ts`), the water surface
-(`TiltWater.ts`), and the loop and HUD (`bootTilt.ts`). A table is a character map with a legend of heights, its
-wheels, the stacks of goods to keep dry, its starting water, lamps, debris and a `decorate` function for houses and
-trees. The tests check that each table's water sits still when the table is level, and that a careful line through
-the flume wakes every wheel without wetting the cloth. The prototype shares the renderer, sky, textures and audio
-with the game.
+The code is in `src/tilt/`. The main files:
+
+- `TiltSim.ts`: a shallow-water solver on a 40×56 grid.
+- `TiltGame.ts`: the rules (wheel power, wet goods, gates, the tide), shared by the game and the tests.
+- `table.ts`: the table format; the tables themselves are in `tables/`.
+- `TiltView.ts`: the table and its props. `TiltWater.ts`: the water surface.
+- `goods.ts`: the stacks of goods. `bootTilt.ts`: the loop and HUD.
+
+A table is a character map with a legend of heights. It also lists its wheels, the goods to keep dry, its starting
+water, gates, tide, lamps, debris, a known `solution` and a hasty `blunder`, plus a `decorate` function for
+houses and trees.
+
+The tests check three things for every table:
+
+- its water sits still when the table is level;
+- its solution wakes every wheel with the goods dry;
+- its blunder gets something wet.
+
+The prototype shares the renderer, sky, textures and audio with the game.
 
 ## Test on a phone over your LAN
 

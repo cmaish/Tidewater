@@ -75,6 +75,8 @@ export const MILL_STEPS: TableDef = {
     { x0: 1, z0: 0.8, x1: 6, z1: 3.6, n: 11 },
     { x0: 1, z0: 5, x1: 9, z1: 12.5, n: 7 },
   ],
+  // Tip the whole harbour south at once: the wave climbs the quay.
+  blunder: [[8, 0, 1], [3, 0, 0]],
   decorate(g, wg) {
     // Mill house on the yard, with trees.
     g.kind = 0;
@@ -98,6 +100,10 @@ export const MILL_STEPS: TableDef = {
     }
     wg.box(9.25, 1.9, 1.6, 9.28, 2.2, 2.1, '#ffffff');
   },
+  // Pour straight south, angle west to the lane, then rock the harbour east and west, leaning north to keep the
+  // swell off the quay.
+  solution: [[8, 0.1, 0.7], [8, -0.6, 0.4], [3, 0, 0], [1.8, 0.8, -0.3], [1.8, -0.6, -0.3], [1.8, 0.8, -0.3], [1.8, -0.6, -0.3], [1.8, 0.8, -0.3], [1.8, -0.6, -0.3]],
+  sky: [0.2, 0.9],
   endTitle: 'The wheels are turning',
   endText: 'The mill has water again, and the lamps are lit.',
 };
