@@ -215,11 +215,18 @@ Any sound left unmapped stays synthesised.
 
 ## Ánimas (a separate tilt-shift diorama)
 
-`animas/` is a second, standalone PWA: **Ánimas**, a tiny living model of a harbour town on the Night of the
-Dead. It is fog, an art-deco cantina called *La Última Ola* with pink neon, a hotel, papel picado and marigolds,
-an ofrenda glowing with candles, a striped lighthouse sweeping its beam over the water, a skiff on its mooring,
-and a handful of calaca townsfolk going about the evening (a guitarist, dancers, a waiter, a fisherman, a cat).
-Everything is modelled in code, and the scene is original.
+`animas/` is a second, standalone PWA: **Ánimas**, six tiny living models from one invented country on the Night
+of the Dead, each on its own walnut plinth with a brass plate. Everything is modelled in code, and every scene,
+name and character is original.
+
+| # | Scene | What is on the table |
+|---|-------|----------------------|
+| 1 | **Mercado del Alba** | a covered flower market at dawn: a cast-iron hall, stalls of marigolds and cockscombs, a cart being unloaded |
+| 2 | **Palenque de la Loma** | a hillside agave distillery at sundown: blue agave rows, a palapa still house, the smoking earth oven, a donkey at the stone mill |
+| 3 | **Canal de las Flores** | painted pleasure boats on a garden canal at dusk, flower fields, a footbridge hung with papel picado, lanterns being lit |
+| 4 | **La Última Ola** | a foggy harbour: an art-deco cantina in pink neon, an ofrenda, a sweeping lighthouse beam, calaca townsfolk (the default) |
+| 5 | **Cine Lucero** | a rainy boulevard outside a deco picture palace at the late show: a glowing marquee, wet reflections, umbrellas, an old sedan |
+| 6 | **La Velación** | a candlelit vigil on a terraced hillside cemetery, with a chapel, cypresses, marigold arches and families keeping watch |
 
 ```sh
 npm run animas          # dev server, http://localhost:5173 (also on your LAN)
@@ -229,17 +236,23 @@ npm run animas:artifact # one self-contained HTML file: dist-animas-artifact/ani
 npm run animas:icons    # redraw animas/public/icons/ (Playwright Chromium)
 ```
 
-**Controls.** Drag to orbit, pinch or scroll to zoom. Tap anything to focus the lens on it; double-tap to
-refocus on the whole model. It drifts slowly round by itself after a few seconds idle. The buttons cycle the
+**Controls.** The arrows by the title (or `←` / `→`) step through the scenes, and the grid button lists them;
+each scene has its own address (`#mercado`, `#palenque`, `#canal`, `#puerto`, `#cine`, `#velacion`) and is
+loaded only when opened. Drag to orbit, pinch or scroll to zoom. Tap anything to focus the lens on it;
+double-tap to refocus on the whole model. It drifts slowly round by itself after a few seconds idle. The buttons cycle the
 slow orbit, the lens (strong / gentle / no tilt-shift) and fullscreen; `h` hides the interface.
 `?q=low` forces the light quality tier, `?fixed` turns off adaptive resolution.
 
 **Rendering** (`animas/src/pipeline.ts`): a custom WebGL2 chain on Three.js. Physically lit HDR scene with
-soft shadows from the moon, the street lamps, the cantina's room light and the lighthouse's rotating spot;
-image-based reflections from a prefiltered night sky; screen-space ambient occlusion; a planar mirror pass for
-the harbour water (refraction, absorption, wave-distorted reflection streaks, glints); a layer of volumetric
+soft shadows from each scene's key light (moon, sunset, dawn) and its lamps, candles and fires;
+image-based reflections from a prefiltered sky made per scene; screen-space ambient occlusion; a planar mirror pass for
+water and wet streets (refraction, absorption, wave-distorted reflection streaks, glints); a layer of volumetric
 effects (fog banks, light beams, flames, smoke, halos); scatter-as-gather bokeh depth of field for the
 tilt-shift; a bloom chain; and an AgX filmic tone map, grade, vignette and grain.
+
+**Scenes** live in `animas/src/scenes/`, one folder (or file) each, registered in `scenes/index.ts`. A scene
+exports `build(ctx)` and returns its parts, the default view and its grade; shared kit (plinth, sky, water,
+lights, fog, smoke, halos, papel picado, calaca figures) comes from `animas/src/common/`.
 
 ## Layout
 

@@ -73,7 +73,8 @@ export function roundCorners(pts: THREE.Vector3[], r: number): THREE.Vector3[] {
 
 /** Neon: a glass tube along each stroke. */
 export function tube(b: Batch, pts: THREE.Vector3[], radius: number, color: THREE.Color, closed = false): void {
-  const p = closed && pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 1e-4 ? pts.slice(0, -1) : pts;
+  const uniq = pts.filter((q, i) => i === 0 || q.distanceTo(pts[i - 1]) > 1e-4);
+  const p = closed && uniq.length > 2 && uniq[0].distanceTo(uniq[uniq.length - 1]) < 1e-4 ? uniq.slice(0, -1) : uniq;
   const curve = new THREE.CatmullRomCurve3(closed ? p : roundCorners(p, radius * 3), closed, 'centripetal');
   const len = curve.getLength();
   b.add(new THREE.TubeGeometry(curve, Math.max(4, Math.ceil(len / 0.05)), radius, 6, closed), null, { color });

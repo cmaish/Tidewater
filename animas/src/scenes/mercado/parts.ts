@@ -36,7 +36,7 @@ export function batches(): Batches {
 /** The materials those batches become (and a few more the builders need directly). */
 export function palette(mats: Materials, atlas: THREE.Texture) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 1.6, vertexColors: true, side: THREE.DoubleSide });
-  const white = shade(new THREE.MeshStandardMaterial({ color: 0xe9e3d4, roughness: 0.72, vertexColors: true, side: THREE.FrontSide }), { translucent: 0.04, key: 'white' });
+  const white = shade(new THREE.MeshStandardMaterial({ color: 0xc4baa6, roughness: 0.82, vertexColors: true, side: THREE.FrontSide }), { translucent: 0.04, key: 'white' });
   white.shadowSide = THREE.DoubleSide;
   // The whitewashed glass seen from inside: lit through by the low sun.
   const glow = new THREE.MeshStandardMaterial({ color: 0x1a1814, emissive: new THREE.Color(1.0, 0.8, 0.6), emissiveIntensity: 0.55, roughness: 0.8, vertexColors: true });
@@ -50,7 +50,7 @@ export function palette(mats: Materials, atlas: THREE.Texture) {
     brick: own(mats.surface('ashlar', 0x9c5a46, { normalScale: 1.3 })),
     plaster: own(mats.surface('plaster', 0xffffff)),
     floor: own(mats.surface('flags', 0x8c8276)),
-    setts: own(mats.surface('setts', 0x7f776c)),
+    setts: own(mats.surface('setts', 0x887a69)),
     wood: own(mats.surface('planks', 0xffffff)),
     paint: own(mats.plain(0xffffff, 0.42, 0.15)),
     zinc: own(mats.plain(0x7c858a, 0.42, 0.7)),

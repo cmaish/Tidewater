@@ -41,7 +41,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
 
   // The sun: the one key light, its shadow camera fitted round the block (and the table it throws onto).
   const target = new THREE.Vector3(-1, 3, -1);
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 7.0);
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 10.0);
   sun.position.copy(target).addScaledVector(SUN_DIR, 45);
   sun.target.position.copy(target);
   sun.castShadow = true;
@@ -73,7 +73,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   }
   scene.add(sun, sun.target);
   sun.layers.enableAll();
-  const rig = createRig(scene, { keyDir: SUN_DIR, keyFx: new THREE.Vector3(16, 10.5, 6), ambientFx: new THREE.Vector3(0.15, 0.18, 0.3) }, sun);
+  const rig = createRig(scene, { keyDir: SUN_DIR, keyFx: target.clone().addScaledVector(SUN_DIR, 18), ambientFx: new THREE.Vector3(0.15, 0.18, 0.3) }, sun);
 
   const pickables: THREE.Object3D[] = [];
   const model = new THREE.Group();
@@ -127,7 +127,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     softLo: new THREE.Vector3(0.0, 0.25, 0.0),
     softHi: new THREE.Vector3(0.0, 0.4, 0.3),
     steps: quality.ao ? 44 : 28,
-    density: 0.2,
+    density: 0.3,
     color: sunTint.clone().multiplyScalar(2.6),
     hall: true,
     lowY: 3.0,
@@ -140,7 +140,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     softHi: new THREE.Vector3(1.0, 2.4, 1.0),
     exclude: { min: new THREE.Vector3(HALL.x0 + 0.1, -5, HALL.z0 + 0.1), max: new THREE.Vector3(HALL.x1 - 0.1, 20, HALL.z1 - 0.05) },
     steps: quality.ao ? 28 : 18,
-    density: 0.06,
+    density: 0.016,
     color: sunTint.clone().multiplyScalar(2.6),
     lowY: 1.9,
     lowK: 1.6,
@@ -153,14 +153,13 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     color: new THREE.Color(1.0, 0.78, 0.52).multiplyScalar(4),
   });
   model.add(hallAir.mesh, plazaAir.mesh, motes.mesh);
-  model.add(
-    fogSheets(shared, rig.fx, [
-      { x: 4.5, y: 1.3, z: 4.5, w: 11, d: 11, density: 0.16 },
-      { x: -3.5, y: 1.55, z: 5.5, w: 12, d: 8, density: 0.12 },
-      { x: 6.0, y: 1.85, z: -2.5, w: 8, d: 8, density: 0.1 },
-      { x: 0.5, y: 2.3, z: 2.0, w: 16, d: 14, density: 0.06 },
-    ]),
-  );
+  const fog = fogSheets(shared, rig.fx, [
+    { x: 4.5, y: 1.25, z: 4.5, w: 11, d: 11, density: 0.08 },
+    { x: -3.5, y: 1.45, z: 5.5, w: 12, d: 8, density: 0.06 },
+    { x: 6.0, y: 1.6, z: -2.5, w: 8, d: 8, density: 0.05 },
+  ]);
+  model.add(fog);
+  (globalThis as unknown as { __mercado: unknown }).__mercado = { hallAir, plazaAir, motes, fog, sun, scene };
   const steam = new Smoke(shared, rig.fx, 70, new THREE.Vector3(0.05, 0, 0.03));
   for (const p of plaza.steam) steam.add({ at: p, rate: 2.4, size: 0.1, life: 4.2, alpha: 0.32, color: [2.0, 1.6, 1.2], rise: 0.32, grow: 3.4 });
   model.add(steam.mesh);

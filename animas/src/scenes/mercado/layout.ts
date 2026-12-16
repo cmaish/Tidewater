@@ -15,7 +15,7 @@ export const BAY_Z = [-0.8, -2.52, -4.24, -5.96, -7.68, -9.4];
 export const DOOR_BAY = 1;
 
 /** Toward the sun: just risen in the east, a little south (about 11.6° up). */
-export const SUN_DIR = new THREE.Vector3(0.93, 0.2, 0.3).normalize();
+export const SUN_DIR = new THREE.Vector3(0.95, 0.2, -0.22).normalize();
 export const SUN_COLOR = new THREE.Color(1.0, 0.7, 0.45);
 
 /** Where things stand (shared between the builders and the townsfolk). */
@@ -25,7 +25,7 @@ export const SPOT = {
   atole: new THREE.Vector3(2.75, GROUND, 0.9),
   dog: new THREE.Vector3(6.45, GROUND, 4.35),
   cart: new THREE.Vector3(-1.7, GROUND, 1.75),
-  tree: new THREE.Vector3(8.1, GROUND, 7.6),
+  tree: new THREE.Vector3(-8.7, GROUND, 8.5),
 };
 
 export const HALL_GLSL = /* glsl */ `

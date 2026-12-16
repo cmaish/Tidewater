@@ -199,10 +199,10 @@ void main(){
       M(t.x, GROUND, t.z),
       { color: 0x5a4a3c },
     );
-    const crown = V(t.x, GROUND + 5.0, t.z);
+    const crown = V(t.x, GROUND + 4.3, t.z);
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + 0.4;
-      const end = V(t.x + Math.cos(a) * 1.3, GROUND + 4.4 + r() * 0.8, t.z + Math.sin(a) * 1.3);
+      const end = V(t.x + Math.cos(a) * 1.0, GROUND + 3.8 + r() * 0.6, t.z + Math.sin(a) * 1.0);
       rod(B.wood, V(t.x, GROUND + 2.9 + r() * 0.3, t.z), end, 0.06, 5, { color: 0x5a4a3c });
     }
     const green = new THREE.Color(0x3c5a26);
@@ -211,8 +211,8 @@ void main(){
       const u = r() * Math.PI * 2;
       const v = Math.acos(1 - 2 * r());
       const rad = 0.55 + 0.45 * Math.cbrt(r());
-      const p = V(Math.cos(u) * Math.sin(v) * 2.0 * rad, Math.cos(v) * 1.55 * rad, Math.sin(u) * Math.sin(v) * 2.0 * rad).add(crown);
-      const s = 0.42 + r() * 0.3;
+      const p = V(Math.cos(u) * Math.sin(v) * 1.5 * rad, Math.cos(v) * 1.2 * rad, Math.sin(u) * Math.sin(v) * 1.5 * rad).add(crown);
+      const s = 0.34 + r() * 0.24;
       const g = new THREE.IcosahedronGeometry(s, 1);
       const pos = g.attributes.position as THREE.BufferAttribute;
       const q = new THREE.Vector3();
