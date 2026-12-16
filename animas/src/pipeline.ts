@@ -72,6 +72,12 @@ export interface LookParams {
   highlightTint: [number, number, number];
   highlightAmount: number;
   saturation: number;
+  /** Local contrast added to what is in focus (a log-luminance unsharp mask): 0 off, ~0.5 crisp. */
+  sharpen: number;
+  /** Film halation: a warm, wide glow under bright lights, as a share of the bloom. */
+  halation: number;
+  /** Small-radius ambient occlusion where things meet (feet, crates, kerbs), on top of the broad AO. */
+  contact: number;
 }
 
 export const defaultLook = (): LookParams => ({
@@ -89,6 +95,9 @@ export const defaultLook = (): LookParams => ({
   highlightTint: [1.06, 1.0, 0.92],
   highlightAmount: 0.4,
   saturation: 1.18,
+  sharpen: 0.55,
+  halation: 0.35,
+  contact: 0.7,
 });
 
 /** Quality knobs that cost GPU time. */
@@ -201,6 +210,7 @@ export class Pipeline {
         uProjScale: { value: new THREE.Vector2() },
         uTexel: { value: new THREE.Vector2() },
         uRadius: { value: 0.55 },
+        uContact: { value: 0.7 },
         uNearFar: S.uNearFar,
       },
       /* glsl */ `
@@ -209,6 +219,7 @@ uniform mat4 uInvProj;
 uniform vec2 uProjScale;
 uniform vec2 uTexel;
 uniform float uRadius;
+uniform float uContact;
 varying vec2 vUv;
 vec3 viewPos(vec2 uv) {
   float d = texture2D(tDepth, uv).r;
@@ -244,7 +255,22 @@ void main() {
     float range = 1.0 - smoothstep(R2 * 1.2, R2 * 4.0, vv);
     occ += max(0.0, dot(v, N) - 0.01 * -P.z * 0.02) / (vv + 0.003) * range;
   }
-  float ao = clamp(1.0 - occ * (uRadius * 0.9 / float(TAPS)), 0.0, 1.0);
+  // Contact: a few taps over a disc a quarter the size, for the creases where things meet the ground or each other.
+  float occ2 = 0.0;
+  float cr = uRadius * 0.25;
+  float CR2 = cr * cr;
+  const int CTAPS = 6;
+  for (int i = 0; i < CTAPS; i++) {
+    float fi = float(i);
+    float a = (fi + noise) * 2.39996323 + 1.1;
+    float rr = sqrt((fi + 0.5) / float(CTAPS));
+    vec2 uv = vUv + vec2(cos(a), sin(a)) * rr * rad * 0.25;
+    vec3 v = viewPos(uv) - P;
+    float vv = dot(v, v);
+    float range = 1.0 - smoothstep(CR2 * 1.2, CR2 * 4.0, vv);
+    occ2 += max(0.0, dot(v, N) - 0.0002 * -P.z) / (vv + 0.0005) * range;
+  }
+  float ao = clamp(1.0 - occ * (uRadius * 0.9 / float(TAPS)) - occ2 * (cr * 0.9 / float(CTAPS)) * uContact, 0.0, 1.0);
   if (!(ao >= 0.0 && ao <= 1.0)) ao = 1.0;
   gl_FragColor = vec4(ao, 0.0, 0.0, 1.0);
 }`,
@@ -424,6 +450,9 @@ void main() {
         tDepth: { value: null },
         tDof: { value: null },
         tBloom: { value: null },
+        tBloomWide: { value: null },
+        uSharpen: { value: 0.55 },
+        uHalation: { value: 0.35 },
         uFocus: { value: 40 },
         uK: { value: 60 },
         uMaxFull: { value: 32 },
@@ -443,7 +472,8 @@ void main() {
         uResolution: S.uResolution,
       },
       /* glsl */ `
-uniform sampler2D tSharp, tDepth, tDof, tBloom;
+uniform sampler2D tSharp, tDepth, tDof, tBloom, tBloomWide;
+uniform float uSharpen, uHalation;
 uniform float uFocus, uK, uMaxFull, uDofOn, uBloom, uExposure, uVignette, uGrain, uAberration, uTime;
 uniform vec3 uShadowTint, uHighTint;
 uniform float uShadowAmt, uHighAmt, uSaturation;
@@ -481,6 +511,9 @@ ${CLEAN_GLSL}
 vec3 sampleScene(vec2 uv, float t) {
   return mix(clean(texture2D(tSharp, uv).rgb), clean(texture2D(tDof, uv).rgb), t);
 }
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// Log luminance of the sharp image: sharpening in log space lifts edges by a ratio, so lamps don't ring.
+float logLum(vec2 uv) { return log2(lum(clean(texture2D(tSharp, uv).rgb)) + 0.002); }
 
 void main() {
   vec2 uv = vUv;
@@ -496,7 +529,16 @@ void main() {
   c.r = sampleScene(uv - ca, t).r;
   c.g = sampleScene(uv, t).g;
   c.b = sampleScene(uv + ca, t).b;
+  // Micro-contrast where the lens is sharp, as a macro lens resolves the grain of paint and wood.
+  if (uSharpen > 0.0 && t < 0.99) {
+    vec2 px = 1.0 / uResolution;
+    float l0 = logLum(uv);
+    float ln = 0.25 * (logLum(uv + vec2(px.x, 0.0)) + logLum(uv - vec2(px.x, 0.0)) + logLum(uv + vec2(0.0, px.y)) + logLum(uv - vec2(0.0, px.y)));
+    c *= exp2(clamp((l0 - ln) * uSharpen, -0.4, 0.4) * (1.0 - t));
+  }
   c += clean(texture2D(tBloom, uv).rgb) * uBloom;
+  // Halation: light scattered back through the film base glows warm and wide around bright sources.
+  c += vec3(1.0, 0.4, 0.18) * lum(clean(texture2D(tBloomWide, uv).rgb)) * uBloom * uHalation;
   c *= uExposure;
   c = agx(c);
   // Grade: tint the shadows and the highlights (for the night: cool shadows, warm highlights, like film).
@@ -668,6 +710,7 @@ void main() {
       const pe = camera.projectionMatrix.elements;
       ao.uProjScale.value.set(pe[0] * 0.5, pe[5] * 0.5);
       ao.uTexel.value.set(1 / hw, 1 / hh);
+      ao.uContact.value = L.contact;
       this.pass('ao', this.aoRT[0]);
       const ab = this.mats.aoBlur.uniforms;
       ab.tDepth.value = this.opaqueRT.depthTexture;
@@ -740,6 +783,9 @@ void main() {
     f.tDepth.value = this.sceneRT.depthTexture;
     f.tDof.value = this.dofRT.texture;
     f.tBloom.value = this.bloomRT[0].texture;
+    f.tBloomWide.value = this.bloomRT[2].texture;
+    f.uSharpen.value = L.sharpen;
+    f.uHalation.value = L.halation;
     f.uFocus.value = L.focus;
     f.uK.value = L.dof ? K : 0;
     f.uMaxFull.value = maxHalf * 2;
@@ -756,7 +802,7 @@ void main() {
     f.uSaturation.value = L.saturation;
     if (this.debug === 'refl') {
       f.tSharp.value = f.tDof.value = this.reflRT.texture;
-      f.uDofOn.value = f.uK.value = f.uBloom.value = 0;
+      f.uDofOn.value = f.uK.value = f.uBloom.value = f.uSharpen.value = 0;
     }
     this.pass('final', null);
   }
