@@ -44,16 +44,16 @@ export function palette(mats: Materials, atlas: THREE.Texture) {
   const bulbs = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(1.0, 0.72, 0.4), emissiveIntensity: 6, roughness: 0.4, vertexColors: true });
   const coal = new THREE.MeshStandardMaterial({ color: 0x0a0806, emissive: new THREE.Color(1.0, 0.32, 0.06), emissiveIntensity: 3.5, roughness: 0.9, vertexColors: true });
   return {
-    iron: own(mats.plain(0x203a30, 0.5, 0.3)),
-    black: own(mats.plain(0x18191a, 0.55, 0.5)),
-    stone: own(mats.surface('ashlar', 0xcdbfa4)),
-    brick: own(mats.surface('ashlar', 0x9c5a46, { normalScale: 1.3 })),
-    plaster: own(mats.surface('plaster', 0xffffff)),
-    floor: own(mats.surface('flags', 0x8c8276)),
-    setts: own(mats.surface('setts', 0x887a69)),
-    wood: own(mats.surface('planks', 0xffffff)),
-    paint: own(mats.plain(0xffffff, 0.42, 0.15)),
-    zinc: own(mats.plain(0x7c858a, 0.42, 0.7)),
+    iron: own(mats.plain(0x203a30, 0.5, 0.3), { grime: 0.55, key: 'iron' }),
+    black: own(mats.plain(0x18191a, 0.55, 0.5), { grime: 0.25, key: 'black' }),
+    stone: own(mats.surface('ashlar', 0xcdbfa4), { grime: 0.8, key: 'stone' }),
+    brick: own(mats.surface('ashlar', 0x9c5a46, { normalScale: 1.3 }), { grime: 0.9, key: 'brick' }),
+    plaster: own(mats.surface('plaster', 0xffffff), { grime: 0.85, key: 'plaster' }),
+    floor: own(mats.surface('flags', 0x8c8276), { grime: 0.55, key: 'floor' }),
+    setts: own(mats.surface('setts', 0x887a69), { grime: 0.5, key: 'setts' }),
+    wood: own(mats.surface('planks', 0xffffff), { grime: 0.45, key: 'wood' }),
+    paint: own(mats.plain(0xffffff, 0.42, 0.15), { grime: 0.3, key: 'paint' }),
+    zinc: own(mats.plain(0x7c858a, 0.42, 0.7), { grime: 0.5, key: 'zinc' }),
     chrome: own(mats.plain(0xd6dbde, 0.16, 1.0)),
     rubber: own(mats.plain(0x1a1a1b, 0.88, 0)),
     dark: own(mats.plain(0x0c1013, 0.08, 0)),
@@ -61,7 +61,7 @@ export function palette(mats: Materials, atlas: THREE.Texture) {
     white,
     glow,
     bulbs,
-    clay: own(mats.plain(0xffffff, 0.82, 0)),
+    clay: own(mats.plain(0xffffff, 0.82, 0), { grime: 0.35, key: 'clay' }),
     foliage: shade(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true }), { translucent: 0.07, key: 'foliage' }),
     cloth: shade(new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true, side: THREE.DoubleSide }), { translucent: 0.12, key: 'cloth' }),
     wire: own(mats.plain(0x1c1c1c, 0.6, 0.3)),
@@ -84,6 +84,8 @@ export function realize(b: Batches, p: Palette, group: THREE.Group, pickables: T
       mesh.receiveShadow = false;
     }
     if (k === 'wire') mesh.castShadow = true;
+    // the ground has nothing under it to shade: keep its fine grid out of the shadow passes
+    if (k === 'setts') mesh.castShadow = false;
     mesh.name = k;
     group.add(mesh);
     if (k !== 'glass') pickables.push(mesh);

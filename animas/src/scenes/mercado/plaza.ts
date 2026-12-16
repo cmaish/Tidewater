@@ -1,4 +1,5 @@
-import { LAYER_FX, M, THREE, catenary, lampPost, lathe, noise3, papelPicado, rng, type SharedUniforms } from '../../common';
+import { LAYER_FX, M, RoundedBoxGeometry, THREE, catenary, lampPost, lathe, noise3, papelPicado, rng, type SharedUniforms } from '../../common';
+import { buildGround } from './ground';
 import type { Flora } from './flora';
 import { rippleNormals, shade, waterfallMaterial } from './fx';
 import { GROUND, HALL, SPOT, SUN_COLOR, SUN_DIR } from './layout';
@@ -22,7 +23,8 @@ export function buildPlaza(B: Batches, F: Flora, atlas: Atlas, shared: SharedUni
   const r = rng(515);
 
   // --- Paving ---------------------------------------------------------------------------------------------------
-  B.setts.add(new THREE.BoxGeometry(20, 0.2, 20), M(0, GROUND - 0.1, 0), {
+  // the slab's sides (its top is the fine grid laid in ./ground, a hair above)
+  B.setts.add(new THREE.BoxGeometry(20, 0.196, 20), M(0, GROUND - 0.102, 0), {
     uv: 1.25,
     shade: (p, _n, c) => {
       const k = noise3(p.x * 0.35, 0, p.z * 0.35, 3);
@@ -31,11 +33,26 @@ export function buildPlaza(B: Batches, F: Flora, atlas: Atlas, shared: SharedUni
   });
   // flagged pavements: along the hall's front and its east side, and before the house
   B.floor.add(new THREE.BoxGeometry(11.3, 0.05, 1.25), M(-4.0, GROUND + 0.02, 0.3), { uv: 0.9, color: 0xd8d0c4 });
-  B.stone.add(new THREE.BoxGeometry(11.3, 0.08, 0.14), M(-4.0, GROUND + 0.04, 0.98), { uv: 1.6 });
   B.floor.add(new THREE.BoxGeometry(1.05, 0.05, 9.5), M(HALL.x1 + 0.7, GROUND + 0.02, -4.95), { uv: 0.9, color: 0xd8d0c4 });
-  B.stone.add(new THREE.BoxGeometry(0.14, 0.08, 9.5), M(HALL.x1 + 1.24, GROUND + 0.04, -4.95), { uv: 1.6 });
   B.floor.add(new THREE.BoxGeometry(6.6, 0.05, 0.9), M(6.5, GROUND + 0.02, -5.95), { uv: 0.9, color: 0xd8d0c4 });
-  B.stone.add(new THREE.BoxGeometry(6.6, 0.08, 0.14), M(6.5, GROUND + 0.04, -5.45), { uv: 1.6 });
+  // kerbs: separate stones, each a little proud or sunk, chipped at the corners, some newer than others
+  const kerb = (ax: number, az: number, bx: number, bz: number) => {
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.round(len / 0.62));
+    const ry = Math.atan2(bx - ax, bz - az);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const L = len / n - 0.012;
+      const tone = 0.82 + r() * 0.22;
+      const c = new THREE.Color(0xcdbfa4).multiplyScalar(tone);
+      if (r() < 0.2) c.lerp(new THREE.Color(0x9aa0a6), 0.6);
+      B.stone.add(new RoundedBoxGeometry(0.14, 0.085 + (r() - 0.5) * 0.02, L, 1, 0.012), M(ax + (bx - ax) * t, GROUND + 0.04 + (r() - 0.5) * 0.012, az + (bz - az) * t, ry + (r() - 0.5) * 0.015), { uv: 1.6, uvOffset: r() * 3, color: c });
+    }
+  };
+  kerb(-9.65, 0.98, 1.65, 0.98);
+  kerb(HALL.x1 + 1.24, -9.7, HALL.x1 + 1.24, -0.2);
+  kerb(3.2, -5.45, 9.8, -5.45);
+  group.add(buildGround(B));
   // a drain channel across the plaza
   B.stone.add(new THREE.BoxGeometry(0.3, 0.02, 10.5), M(-0.2, GROUND + 0.005, 5.2, 0.12), { uv: 1.6, color: 0x6a645c });
 

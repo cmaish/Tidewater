@@ -1,4 +1,4 @@
-import { M, THREE, fbm2, noise2, rng, rockGeometry, type Materials, type Rig } from '../../common';
+import { M, THREE, fbm2, lathe, noise2, rng, rockGeometry, type Materials, type Rig } from '../../common';
 import { addPainted, rod, type Kit } from './kit';
 import { MILL_Y, PIT_Y, SITE, h } from './terrain';
 
@@ -9,7 +9,7 @@ import { MILL_Y, PIT_Y, SITE, h } from './terrain';
  */
 
 export const PIT = { r: 1.85, h: 0.95 };
-export const MILL = { curb: 2.2, wheelR: 0.62, wheelW: 0.3, wheelAt: 1.45, beamY: 0.67, beamEnd: 2.62, path: 2.95 };
+export const MILL = { curb: 2.0, wheelR: 0.6, wheelW: 0.3, wheelAt: 1.33, beamY: 0.66, beamEnd: 2.4, path: 2.72 };
 /** Where the axe falls: the half-split heart on the ground before the woodsman. */
 export const CHOP = new THREE.Vector3(-1.0, 0, 5.55);
 
@@ -82,7 +82,14 @@ export interface Yard {
   update(t: number, dt: number): void;
 }
 
-export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
+/** A heart placed by another module (on the cart, in a basket): its transform, and whether it is roasted. */
+export interface PinaPlacement {
+  m: THREE.Matrix4;
+  cooked?: boolean;
+  half?: boolean;
+}
+
+export function buildYard(kit: Kit, mats: Materials, rig: Rig, extra: PinaPlacement[] = []): Yard {
   const group = new THREE.Group();
   const pickables: THREE.Object3D[] = [];
   const r = rng(2024);
@@ -161,6 +168,75 @@ export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
   kit.wood.add(rod(sv.clone().add(new THREE.Vector3(0, 0.12, 0)), sv.clone().add(new THREE.Vector3(0.12, 1.15, -0.06)), 0.018, 0.016, 6), null, { color: 0x9a7a52 });
   kit.iron.add(new THREE.BoxGeometry(0.2, 0.26, 0.015), M(sv.x - 0.005, sv.y + 0.02, sv.z + 0.003, 0.4, 0, 0.1), { color: 0x3a3634 });
 
+  // the oven's other things: a pile of river stones for the next firing, a heap of fresh earth with its spade,
+  // charred log ends poking from the mound's foot, a palm mat thrown over one shoulder of it, a raked edge
+  const SP = new THREE.Vector3(-2.25, 0, -0.35);
+  for (let i = 0; i < 34; i++) {
+    const a = r() * 6.28;
+    const d = Math.sqrt(r()) * 0.55;
+    const x = SP.x + Math.cos(a) * d * 1.2;
+    const z = SP.z + Math.sin(a) * d;
+    const s = 0.07 + r() * 0.06;
+    const y = h(x, z) + (0.55 - d) * 0.42 + s * 0.4;
+    const tone = 0.45 + r() * 0.45;
+    const burnt = r() < 0.4 ? 0.55 : 1;
+    kit.stone.add(rockGeometry(s, 1300 + i, 1, 0.7), M(x, y, z, r() * 6, r(), r()), { color: new THREE.Color(0.36 * tone * burnt, 0.33 * tone * burnt, 0.3 * tone * burnt), uv: 2 });
+  }
+  {
+    const EH = new THREE.Vector3(0.55, 0, -0.95);
+    const g = new THREE.SphereGeometry(0.62, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    const gp = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < gp.count; i++) {
+      const x = gp.getX(i);
+      const y = gp.getY(i);
+      const z = gp.getZ(i);
+      const k = 1 + fbm2(x * 5 + 3, z * 5, 3, 81) * 0.5;
+      gp.setXYZ(i, x * k, y * 0.42 * (0.8 + noise2(x * 6, z * 6, 82) * 0.4), z * k * 0.8);
+    }
+    g.computeVertexNormals();
+    kit.earth.add(g, M(EH.x, h(EH.x, EH.z) - 0.04, EH.z, 0.6), { color: 0x9a5a3e, uv: 1.2, shade: (q, _n, c) => c.multiplyScalar(0.8 + 0.35 * noise2(q.x * 7, q.z * 7, 83)) });
+    // the spade stuck in its top
+    const sb = new THREE.Vector3(EH.x + 0.1, h(EH.x, EH.z) + 0.2, EH.z);
+    kit.wood.add(rod(sb, sb.clone().add(new THREE.Vector3(-0.18, 1.0, 0.1)), 0.017, 0.015, 6), null, { color: 0x8a6a48 });
+    kit.wood.add(new THREE.BoxGeometry(0.16, 0.03, 0.03), M(sb.x - 0.18, sb.y + 1.0, sb.z + 0.1, 0.5), { color: 0x7a5a3c });
+    kit.iron.add(new THREE.BoxGeometry(0.19, 0.24, 0.012), M(sb.x + 0.02, sb.y - 0.08, sb.z - 0.01, 0.4, 0, -0.17), { color: 0x4a4440 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = 0.3 + i * 0.85 + r() * 0.3;
+    const p0 = surf(PIT.r * 0.92, a);
+    const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const len = 0.25 + r() * 0.25;
+    kit.wood.add(rod(p0.clone().addScaledVector(out, -0.15), p0.clone().addScaledVector(out, len).setY(p0.y - 0.02), 0.045, 0.04, 6), null, { color: 0x2a1e18, uv: 2 });
+    kit.glow.add(new THREE.CircleGeometry(0.035, 7), M(p0.x + out.x * len, p0.y - 0.02, p0.z + out.z * len, Math.atan2(out.x, out.z)), { color: new THREE.Color(2.2, 0.5, 0.08) });
+  }
+  {
+    // the mat: a patch of the mound's own surface, lifted a little, woven
+    const mp: number[] = [];
+    const mi: number[] = [];
+    const NI = 8;
+    const NJ = 10;
+    for (let j = 0; j <= NJ; j++)
+      for (let i = 0; i <= NI; i++) {
+        const rho = 0.35 + (i / NI) * 1.35;
+        const a = 3.6 + (j / NJ) * 0.95 + (i / NI) * 0.1;
+        const q = surf(rho, a);
+        mp.push(q.x, q.y + 0.025 + (i === NI ? -0.03 : 0), q.z);
+      }
+    for (let j = 0; j < NJ; j++)
+      for (let i = 0; i < NI; i++) {
+        const a = j * (NI + 1) + i;
+        mi.push(a, a + NI + 1, a + 1, a + 1, a + NI + 1, a + NI + 2);
+      }
+    const mg = new THREE.BufferGeometry();
+    mg.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3));
+    mg.setIndex(mi);
+    mg.computeVertexNormals();
+    kit.matte.add(mg, null, {
+      color: 0xa08a5c,
+      shade: (q, _n, c) => c.multiplyScalar(0.72 + 0.3 * Math.abs(Math.sin(q.x * 38) * Math.sin(q.z * 38)) - Math.max(0, noise2(q.x * 3, q.z * 3, 84) - 0.6)),
+    });
+  }
+
   // --- The hearts: a heap of raw piñas by the oven, a few halved; roasted ones by the mill.
   const whole = pinaGeometry(false);
   const half = pinaGeometry(true);
@@ -212,21 +288,56 @@ export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
     Hh.push(M(x, h(x, z) + s * 0.8 - 0.02, z, r() * 6, i === 0 ? 0 : (r() - 0.5) * 0.5, i === 0 ? 0 : (r() - 0.5) * 0.5, s));
     Hc.push(raw());
   });
-  // roasted hearts waiting by the mill, dark and sticky
+  // roasted hearts waiting for the mill, dark and sticky: a heap on a palm mat by the shed's front
   const Mi = SITE.mill;
-  for (let i = 0; i < 11; i++) {
-    const a = -1.95 + (r() - 0.5) * 0.5;
-    const d = 3.55 + r() * 0.5;
-    const x = Mi.x + Math.cos(a) * d + (r() - 0.5) * 0.6;
-    const z = Mi.z + Math.sin(a) * d + (r() - 0.5) * 0.4;
-    const s = 0.18 + r() * 0.07;
-    const y = h(x, z) + s * 0.7 + (i > 7 ? 0.25 : 0);
-    if (i % 3 === 0) {
-      Hh.push(M(x, y - s * 0.4, z, r() * 6, 0, 0, s));
-      Hc.push(cooked());
+  const RH = new THREE.Vector3(3.25, 0, -2.3);
+  RH.y = h(RH.x, RH.z);
+  {
+    const mat = new THREE.CircleGeometry(0.7, 18).rotateX(-Math.PI / 2);
+    kit.matte.add(mat, M(RH.x, RH.y + 0.015, RH.z, 0.4, 0, 0, 1.15, 1, 0.8), {
+      color: 0xb89a68,
+      shade: (p, _n, c) => c.multiplyScalar(0.8 + 0.25 * Math.sin((p.x * 0.92 + p.z * 0.39) * 60) * Math.sin((p.x * -0.39 + p.z * 0.92) * 60)),
+    });
+  }
+  const roastLayers: [number, number, number][] = [
+    [0, 0.5, 7],
+    [0.21, 0.27, 4],
+    [0.4, 0.04, 1],
+  ];
+  for (const [ly, rad, n] of roastLayers) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + ly * 5 + r() * 0.4;
+      const d = rad * (0.75 + r() * 0.25);
+      const x = RH.x + Math.cos(a) * d * 1.1;
+      const z = RH.z + Math.sin(a) * d * 0.8;
+      const s = 0.17 + r() * 0.07;
+      const y = RH.y + ly + s * 0.7;
+      if (i % 3 === 0 && ly === 0) {
+        Hh.push(M(x, y - s * 0.4, z, r() * 6, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3, s));
+        Hc.push(cooked());
+      } else {
+        W.push(M(x, y, z, r() * 6, r() - 0.5, r() - 0.5, s));
+        Wc.push(cooked());
+      }
+    }
+  }
+  // a few dropped on the way from the oven
+  for (const [x, z] of [
+    [1.55, -0.35],
+    [2.75, -1.25],
+  ]) {
+    const s = 0.16;
+    Hh.push(M(x, h(x, z) + s * 0.45, z, r() * 6, 0.1, 0, s));
+    Hc.push(cooked());
+  }
+  // and the ones other modules place (the cart's load)
+  for (const e of extra) {
+    if (e.half) {
+      Hh.push(e.m);
+      Hc.push(e.cooked ? cooked() : raw());
     } else {
-      W.push(M(x, y, z, r() * 6, (r() - 0.5), (r() - 0.5), s));
-      Wc.push(cooked());
+      W.push(e.m);
+      Wc.push(e.cooked ? cooked() : raw());
     }
   }
   const mk = (geo: THREE.BufferGeometry, ms: THREE.Matrix4[], cs: THREE.Color[]) => {
@@ -360,6 +471,28 @@ export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
   const chain = new THREE.Mesh(chainG, chainMat);
   chain.castShadow = true;
   group.add(chain);
+
+  // the miller's fork leaning on the curb, a wooden rake, a bucket of water for the donkey
+  {
+    const a = 2.3;
+    const fx = Mx + Math.cos(a) * (MILL.curb + 0.38);
+    const fz = Mz + Math.sin(a) * (MILL.curb + 0.38);
+    const fy = h(fx, fz);
+    const top = new THREE.Vector3(Mx + Math.cos(a) * (MILL.curb + 0.08), MILL_Y + 1.25, Mz + Math.sin(a) * (MILL.curb + 0.08));
+    const foot = new THREE.Vector3(fx, fy, fz);
+    kit.wood.add(rod(foot.clone().setY(fy + 0.35), top, 0.016, 0.015, 6), null, { color: 0xa0825a });
+    const dir = top.clone().sub(foot).normalize();
+    for (let k = -1; k <= 1; k++) {
+      const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(k * 0.06);
+      kit.iron.add(rod(foot.clone().add(side).setY(fy + 0.02), foot.clone().add(side.clone().multiplyScalar(0.4)).addScaledVector(dir, 0.36), 0.006, 0.007, 4), null, { color: 0x3a3632 });
+    }
+    const bx = Mx + Math.cos(2.95) * 3.35;
+    const bz = Mz + Math.sin(2.95) * 3.35;
+    const by = h(bx, bz);
+    kit.wood.add(lathe([[0, 0], [0.16, 0], [0.19, 0.26], [0.2, 0.27], [0.17, 0.27], [0.15, 0.03], [0, 0.03]], 16), M(bx, by, bz), { color: 0x7a5a3a });
+    kit.iron.add(new THREE.TorusGeometry(0.18, 0.008, 4, 16), M(bx, by + 0.2, bz, 0, Math.PI / 2), { color: 0x2a2624 });
+    kit.glossy.add(new THREE.CircleGeometry(0.17, 14).rotateX(-Math.PI / 2), M(bx, by + 0.22, bz), { color: 0x2a3438 });
+  }
 
   const theta = { value: 0.6 };
   const OMEGA = 0.15;

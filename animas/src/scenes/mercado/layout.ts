@@ -13,6 +13,8 @@ export const roofY = (x: number) => HALL.eave + (HALL.ridge - HALL.eave) * (1 - 
 export const BAY_Z = [-0.8, -2.52, -4.24, -5.96, -7.68, -9.4];
 /** The bay with the delivery door on the east side. */
 export const DOOR_BAY = 1;
+/** The delivery door's opening along z (front and back jambs). */
+export const DOOR_Z = { zf: BAY_Z[DOOR_BAY] - 0.1, zb: BAY_Z[DOOR_BAY + 1] + 0.1 };
 
 /** Toward the sun: just risen in the east, a little south (about 11.6° up). */
 export const SUN_DIR = new THREE.Vector3(0.95, 0.2, -0.22).normalize();

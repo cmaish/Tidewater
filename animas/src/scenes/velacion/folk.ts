@@ -1,4 +1,4 @@
-import { THREE, B, Halos, M, lathe, sitThighs, townsfolk, type Figure, type Townsfolk } from '../../common';
+import { THREE, B, Batch, Halos, M, lathe, sitThighs, townsfolk, type Figure, type Townsfolk } from '../../common';
 import type { Props } from './props';
 import { ground, walkZ } from './terrain';
 
@@ -50,7 +50,7 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
     p.wood.add(lathe([[0, 0], [0.13, 0], [0.16, 0.13], [0.15, 0.14], [0, 0.12]], 12), M(cx + 0.55, ground(cx + 0.55, cz - 0.2) + 0.02, cz - 0.2), { color: 0xb08a50 });
     for (let k = 0; k < 4; k++) p.flowers.add(new THREE.Vector3(cx + 0.55 + (r() - 0.5) * 0.12, ground(cx + 0.55, cz - 0.2) + 0.17, cz - 0.2 + (r() - 0.5) * 0.12), 0.8);
     p.ceramic.add(lathe([[0, 0], [0.06, 0], [0.08, 0.08], [0.05, 0.16], [0.03, 0.17], [0, 0.17]], 10), M(cx - 0.62, ground(cx - 0.62, cz + 0.2) + 0.02, cz + 0.2), { color: 0x8a3a22 });
-    p.offering(cx + 0.05, ground(cx + 0.05, cz + 0.3) + 0.022, cz + 0.3, 0.4);
+    p.offering(cx - 0.02, ground(cx - 0.02, cz - 0.3) + 0.022, cz - 0.3, 0.4);
 
     const mother = folk.figure({ jacket: 0, trousers: 0, dress: 0x6a1a3a, ruffle: 0x1a1218, hat: 'rebozo', hatColor: 0x2a2a44, sugar: 0xe0287a, scale: 0.95 }, 0, 0, 0, 0);
     sitAt(mother, cx - 0.4, cz - 0.05, 0.8, 0.95);
@@ -134,12 +134,12 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
     let u = 0;
     let heading = Math.PI / 2;
     animate((t, dt) => {
-      // back and forth between x = 1.8 and 7.6, pausing at each end to look round
-      const period = 26;
+      // back and forth between x = 1.6 and 3.6, pausing at each end to look round
+      const period = 14;
       const ph = (t % period) / period;
       const go = ph < 0.4 ? ph / 0.4 : ph < 0.5 ? 1 : ph < 0.9 ? 1 - (ph - 0.5) / 0.4 : 0;
       const moving = (ph < 0.4 || (ph >= 0.5 && ph < 0.9)) ? 1 : 0;
-      const x = 1.8 + go * 5.8;
+      const x = 1.6 + go * 2.0;
       const z = walkZ(0, x) + 0.15;
       const want = moving ? (ph < 0.5 ? Math.PI / 2 : -Math.PI / 2) : Math.PI * 0.85;
       heading += wrap(want - heading) * Math.min(1, dt * 5);
@@ -169,12 +169,12 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
     const violinist = folk.figure({ jacket: 0x141414, trousers: 0x141414, tie: 0x9a1a1a, hat: 'sombrero', hatColor: 0x161616, band: 0x7a6a50, studs: true, sugar: 0xffd200 }, 0, 0, 0, 0);
     const bassist = folk.figure({ jacket: 0x141414, trousers: 0x141414, tie: 0x9a1a1a, hat: 'sombrero', hatColor: 0x161616, band: 0x7a6a50, studs: true, sugar: 0xff2e88, scale: 1.06 }, 0, 0, 0, 0);
     const guitar = stringed(wood, dark, 1);
-    guitar.position.set(-0.02, -0.12, 0.17);
-    guitar.rotation.set(0, 0, 1.15);
+    guitar.position.set(-0.2, -0.1, 0.17);
+    guitar.rotation.set(0, 0, -1.15);
     attach(guitarist.bones[B.spine], guitar);
     const bass = stringed(instrumentMat(0x6a3a1a, 0.38), dark, 1.5);
-    bass.position.set(-0.03, -0.2, 0.24);
-    bass.rotation.set(0, 0, 1.05);
+    bass.position.set(-0.26, -0.2, 0.25);
+    bass.rotation.set(0, 0, -1.05);
     attach(bassist.bones[B.spine], bass);
     const violin = fiddle(wood, dark);
     violin.position.set(0.1, 0.14, 0.12);
@@ -246,11 +246,12 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
         const beat = t * 2.1 * Math.PI + i;
         b[B.head].rotation.set(0.1 + Math.sin(beat) * 0.04, 0, Math.sin(t * 0.5 + i) * 0.08);
         if (i === 0) {
+          // the left hand up the neck, the right strumming over the sound hole
           b[B.spine].rotation.x = 0.06;
-          b[B.armL].rotation.set(-0.85, 0, 0.75);
-          b[B.foreL].rotation.set(-1.5, 0, 0.1);
-          b[B.armR].rotation.set(-0.55, 0, -0.45);
-          b[B.foreR].rotation.set(-1.35 + Math.sin(beat * 2) * 0.12, 0, -0.75 + Math.sin(beat * 2) * 0.1);
+          b[B.armL].rotation.set(-0.7, 0, 0.5);
+          b[B.foreL].rotation.set(-1.2, 0, 0.2);
+          b[B.armR].rotation.set(-0.4, 0, -0.15);
+          b[B.foreR].rotation.set(-1.35 + Math.sin(beat * 2) * 0.12, 0, 0.45 + Math.sin(beat * 2) * 0.08);
         } else if (i === 1) {
           // fiddle under the chin, the left arm out along the neck, the bow arm sawing
           b[B.head].rotation.set(0.2, 0.25, -0.35);
@@ -261,10 +262,10 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
           b[B.foreR].rotation.set(-1.25 + bowing * 0.25, 0, 0.6);
         } else {
           b[B.spine].rotation.x = -0.05;
-          b[B.armL].rotation.set(-0.7, 0, 0.95);
-          b[B.foreL].rotation.set(-1.4, 0, 0.25);
-          b[B.armR].rotation.set(-0.45, 0, -0.35);
-          b[B.foreR].rotation.set(-1.15 + Math.sin(beat) * 0.15, 0, -0.9);
+          b[B.armL].rotation.set(-0.75, 0, 0.65);
+          b[B.foreL].rotation.set(-1.05, 0, 0.2);
+          b[B.armR].rotation.set(-0.35, 0, -0.2);
+          b[B.foreR].rotation.set(-1.25 + Math.sin(beat) * 0.15, 0, 0.4);
         }
       });
     });
@@ -369,9 +370,8 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
     const route = [
       [-1.6, 7.3],
       [0.4, 7.9],
-      [2.6, 7.1],
-      [3.5, 6.55],
-      [1.2, 6.9],
+      [1.3, 7.45],
+      [0.15, 7.0],
       [-0.9, 8.0],
       [-2.7, 7.25],
       [-1.5, 6.75],
@@ -410,7 +410,7 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
 }
 
 /** A guitar (or, scaled up and deeper, a big bass guitar): a waisted body, a sound hole, neck and head. */
-function stringed(body: THREE.Material, dark: THREE.Material, s: number): THREE.Group {
+export function stringed(body: THREE.Material, dark: THREE.Material, s: number): THREE.Group {
   const g = new THREE.Group();
   const b = new THREE.Mesh(lathe([[0, 0], [0.13, 0.01], [0.16, 0.1], [0.11, 0.2], [0.13, 0.3], [0.1, 0.38], [0, 0.39]], 16).scale(s, s, 0.35 * (s > 1 ? 1.7 : 1)), body);
   b.rotation.x = Math.PI / 2;
@@ -443,23 +443,16 @@ function fiddle(body: THREE.Material, dark: THREE.Material): THREE.Group {
 }
 
 /** A sugar skull to hold. */
-function sugarSkull(c: number): THREE.Group {
+export function sugarSkull(c: number): THREE.Group {
   const g = new THREE.Group();
-  const sugar = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.5 });
-  const icing = new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), sugar);
-  head.scale.set(1, 0.92, 1.05);
-  g.add(head);
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), icing);
-    eye.position.set(s * 0.022, 0.005, 0.045);
-    g.add(eye);
-  }
-  const brow = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 4, 12, Math.PI), icing);
-  brow.position.set(0, 0.03, 0.045);
-  g.add(brow);
+  const b = new Batch();
+  b.add(new THREE.SphereGeometry(0.055, 12, 10), M(0, 0, 0, 0, 0, 0, 1, 0.92, 1.05), { color: 0xf4efe6 });
+  for (const s of [-1, 1]) b.add(new THREE.SphereGeometry(0.018, 8, 6), M(s * 0.022, 0.005, 0.045), { color: c });
+  b.add(new THREE.TorusGeometry(0.03, 0.006, 4, 12, Math.PI), M(0, 0.03, 0.045), { color: c });
+  g.add(new THREE.Mesh(b.geometry(), SKULL_MAT));
   return g;
 }
+const SKULL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
 
 /** A thin village dog: body, head and ears, a tail, four legs that swing. */
 function makeDog(): { group: THREE.Group; body: THREE.Mesh; pose(t: number, step: number, sniff: number): void } {

@@ -13,14 +13,18 @@ import {
   type SceneContext,
   type SkyParams,
 } from '../../common';
+import { buildCafe, buildSteamGlass } from './cafe';
 import { buildCar } from './car';
 import { buildCinema, NEON } from './cinema';
 import { buildBlock, buildGround } from './city';
 import { buildFolk } from './folk';
 import { newKit } from './kit';
-import { CINE_MID, LAMP, MARQUEE, STREET_Y, WALK_Y, FACADE_Z } from './layout';
-import { SCRIPT, SERIF, awningTexture, glowAtlas, terrazzoTexture } from './paint';
+import { CINE_MID, CINE_X0, CINE_X1, CORNER_X, LAMP, MARQUEE, STREET_Y, WALK_Y, FACADE_Z } from './layout';
+import { SCRIPT, SERIF, awningTexture, brickTextures, glowAtlas, grimeTexture, terrazzoTexture } from './paint';
 import { buildRain } from './rain';
+import { buildRoofs } from './roof';
+import { roomsMaterial } from './rooms';
+import { buildStreet, lightPools } from './street';
 import { buildWetStreet } from './wet';
 
 /** Overcast: no moon, low cloud lit orange from beneath by the city, a dark zenith. */
@@ -104,26 +108,11 @@ void main() {
   return sky;
 }
 
-/** The marquee's bulbs, all one instanced mesh; each knows its place in its chase. */
-function bulbMesh(bulbs: { p: THREE.Vector3; seq: number; group: number }[], uTime: { value: number }): THREE.InstancedMesh {
-  const geo = new THREE.SphereGeometry(0.042, 8, 4);
-  const seq = new Float32Array(bulbs.length * 2);
-  bulbs.forEach((b, i) => seq.set([b.seq, b.group], i * 2));
-  geo.setAttribute('aSeq', new THREE.InstancedBufferAttribute(seq, 2));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime },
-    vertexShader: /* glsl */ `
-attribute vec2 aSeq;
-uniform float uTime;
-varying float vB;
-varying vec3 vN;
-varying vec3 vV;
-void main() {
-  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-  vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-  vV = normalize(cameraPosition - wp.xyz);
-  float s = aSeq.x;
-  float g = aSeq.y;
+/** How bright a marquee bulb is now: each group runs its own chase. */
+const CHASE_GLSL = /* glsl */ `
+float chase(vec2 sq, float uTime) {
+  float s = sq.x;
+  float g = sq.y;
   float b;
   if (g < 0.5) {
     // The marquee: a three-step chase running round it, and every twenty seconds a burst of flashing.
@@ -140,7 +129,30 @@ void main() {
   } else {
     b = 0.45 + 0.55 * step(0.5, fract(s * 0.5 + floor(uTime * 1.4) * 0.5));
   }
-  vB = b;
+  // A filament warms up and cools down rather than snapping: soften toward a dim glow.
+  return 0.04 + 0.96 * b;
+}`;
+
+/** The marquee's bulbs, all one instanced mesh; each knows its place in its chase. */
+function bulbMesh(bulbs: { p: THREE.Vector3; seq: number; group: number }[], uTime: { value: number }): THREE.InstancedMesh {
+  const geo = new THREE.SphereGeometry(0.042, 8, 4);
+  const seq = new Float32Array(bulbs.length * 2);
+  bulbs.forEach((b, i) => seq.set([b.seq, b.group], i * 2));
+  geo.setAttribute('aSeq', new THREE.InstancedBufferAttribute(seq, 2));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime },
+    vertexShader: /* glsl */ `
+attribute vec2 aSeq;
+uniform float uTime;
+varying float vB;
+varying vec3 vN;
+varying vec3 vV;
+${CHASE_GLSL}
+void main() {
+  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;
+  vV = cameraPosition - wp.xyz;
+  vB = chase(aSeq, uTime);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`,
     fragmentShader: /* glsl */ `
@@ -148,7 +160,9 @@ varying float vB;
 varying vec3 vN;
 varying vec3 vV;
 void main() {
-  float f = max(dot(normalize(vN), normalize(vV)), 0.0);
+  vec3 n = vN / max(length(vN), 1e-4);
+  vec3 v = vV / max(length(vV), 1e-4);
+  float f = max(dot(n, v), 0.0);
   vec3 on = vec3(10.0, 6.4, 2.8) * (0.45 + 0.75 * f * f);
   vec3 off = vec3(0.22, 0.08, 0.025) + vec3(0.3, 0.26, 0.2) * pow(f, 12.0) * 0.4;
   gl_FragColor = vec4(mix(off, on, vB), 1.0);
@@ -159,6 +173,59 @@ void main() {
   bulbs.forEach((b, i) => m.setMatrixAt(i, mx.makeTranslation(b.p.x, b.p.y, b.p.z)));
   m.instanceMatrix.needsUpdate = true;
   m.computeBoundingSphere();
+  m.frustumCulled = false;
+  return m;
+}
+
+/** A soft glow round each bulb in the wet air, following its chase: the bulbs read as lights, not beads. */
+function bulbGlow(bulbs: { p: THREE.Vector3; seq: number; group: number }[], uTime: { value: number }): THREE.Mesh {
+  const g = new THREE.InstancedBufferGeometry();
+  const quad = new THREE.PlaneGeometry(1, 1);
+  g.index = quad.index;
+  g.setAttribute('position', quad.attributes.position);
+  g.setAttribute('uv', quad.attributes.uv);
+  const a = new Float32Array(bulbs.length * 4);
+  const b = new Float32Array(bulbs.length * 2);
+  bulbs.forEach((bl, i) => {
+    a.set([bl.p.x, bl.p.y, bl.p.z, bl.group === 1 ? 0.16 : 0.22], i * 4);
+    b.set([bl.seq, bl.group], i * 2);
+  });
+  g.setAttribute('aPos', new THREE.InstancedBufferAttribute(a, 4));
+  g.setAttribute('aSeq', new THREE.InstancedBufferAttribute(b, 2));
+  g.instanceCount = bulbs.length;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+attribute vec4 aPos;
+attribute vec2 aSeq;
+uniform float uTime;
+varying vec2 vUv;
+varying float vB;
+${CHASE_GLSL}
+void main() {
+  vB = chase(aSeq, uTime);
+  vUv = uv - 0.5;
+  vec4 vp = viewMatrix * vec4(aPos.xyz, 1.0);
+  vp.xy += position.xy * aPos.w;
+  // Nudge toward the eye so the glow isn't cut by the bulb's own housing.
+  vp.z += 0.08;
+  gl_Position = projectionMatrix * vp;
+}`,
+    fragmentShader: /* glsl */ `
+varying vec2 vUv;
+varying float vB;
+void main() {
+  float r = length(vUv) * 2.0;
+  float k = exp(-r * r * 9.0) * 0.8 + exp(-r * 4.0) * 0.12 * (1.0 - r);
+  gl_FragColor = vec4(vec3(1.0, 0.68, 0.34) * max(k, 0.0) * vB * 1.4, 1.0);
+}`,
+  });
+  const m = new THREE.Mesh(g, mat);
+  m.layers.set(LAYER_FX);
+  m.renderOrder = 7;
   m.frustumCulled = false;
   return m;
 }
@@ -214,7 +281,13 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   rig.add(flood, 0);
   rig.point('marquee', LAMP.marquee, 0xffc070, 26, 1.4);
   rig.point('blade', LAMP.blade, 0xff3a6a, 14, 1.1, { flicker: neonStutter(7) });
-  rig.point('cafe', LAMP.cafe, 0xffb060, 9, 1.0);
+  // The café's light is inside its room now: it spills out through the steamed windows onto the pavement. The
+  // effects see it out in front, where the rain and mist are.
+  const cafe = new THREE.PointLight(0xffb060, 7, 9, 2);
+  cafe.position.copy(LAMP.cafe);
+  scene.add(cafe);
+  rig.add(cafe, 1.0, undefined, new THREE.Vector3(0, -0.2, 2.3));
+  rig.point('kiosk', LAMP.kiosk, 0xffc27a, 6, 0.9, { distance: 7 });
   // The west lamp throws the long shadows across the front pavement: a spot aimed down, so one map, not six.
   const west = new THREE.SpotLight(0xffb36a, 10, 0, 1.3, 0.55, 2);
   west.name = 'west';
@@ -243,9 +316,13 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const block = buildBlock(kit);
   const car = buildCar(kit, shared);
   for (const l of car.lights) scene.add(l, l.target);
-  const boothFx = new THREE.PointLight(0xffc080, 2.5);
-  boothFx.position.copy(cinema.boothLamp);
-  rig.add(boothFx, 1.0);
+  // Effects-only: the telephone box's bulb glows in the rain round it.
+  const phoneFx = new THREE.PointLight(0xfff0d0, 2.2);
+  phoneFx.position.copy(LAMP.phone);
+  rig.add(phoneFx, 1.0);
+  const inside = buildCafe(kit);
+  const street = buildStreet(kit);
+  const roofs = buildRoofs(kit);
 
   const atlasTex = glowAtlas();
   const group = new THREE.Group();
@@ -267,10 +344,26 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   add(kit.lacquer.mesh(mats.plain(0xffffff, 0.12, 0, { envMapIntensity: 1.6 })));
   add(kit.atlas.mesh(new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true }), false, false));
   add(kit.neon.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }), false, false), false);
+  add(kit.print.mesh(new THREE.MeshStandardMaterial({ map: atlasTex, vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), false, true));
+  const bt = brickTextures();
+  add(kit.brick.mesh(new THREE.MeshStandardMaterial({ map: bt.map, bumpMap: bt.bump, bumpScale: 2.2, roughnessMap: bt.rough, roughness: 0.95, vertexColors: true, envMapIntensity: 0.8 })));
+  const grime = kit.grime.mesh(
+    new THREE.MeshStandardMaterial({ color: 0x120c08, alphaMap: grimeTexture(), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    false,
+    true,
+  );
+  grime.renderOrder = 1;
+  add(grime, false);
+  // Indoors and small detail: no shadows cast, and left out of the street's mirror.
+  const unmirrored: THREE.Object3D[] = [];
+  const inner = add(kit.inner.mesh(mats.plain(0xffffff, 0.45, 0, { envMapIntensity: 1.2 }), false, true));
+  const innerMetal = add(kit.innerMetal.mesh(mats.plain(0xffffff, 0.22, 1.0), false, true));
+  const fine = add(kit.fine.mesh(mats.plain(0xffffff, 0.7), false, true));
+  unmirrored.push(inner, innerMetal, fine);
+  const roomsMat = roomsMaterial(shared.uTime, new THREE.Vector2(0.82, 1.45));
+  add(kit.rooms.mesh(roomsMat, false, false), false);
   const bladeMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   add(kit.blade.mesh(bladeMat, false, false), false);
-  const tvMat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true });
-  add(block.tv.mesh(tvMat, false, false), false);
   const carMat = new THREE.MeshPhysicalMaterial({ color: 0x123c3a, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05, vertexColors: true, envMapIntensity: 1.3 });
   const carMesh = add(new THREE.Mesh(car.paint, carMat));
   carMesh.castShadow = carMesh.receiveShadow = true;
@@ -295,18 +388,35 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   group.add(glass);
   const bulbs = bulbMesh(kit.bulbs, shared.uTime);
   group.add(bulbs);
+  group.add(bulbGlow(kit.bulbs, shared.uTime));
   scene.add(group);
+  scene.add(buildSteamGlass(shared, block.panes));
+  scene.add(
+    lightPools(shared, [
+      { p: new THREE.Vector3(LAMP.phone.x, WALK_Y, LAMP.phone.z), r: 1.7, color: [0.16, 0.15, 0.12] },
+      { p: new THREE.Vector3(LAMP.door.x + 0.15, WALK_Y, LAMP.door.z), r: 1.5, color: [0.2, 0.15, 0.08] },
+      { p: new THREE.Vector3(LAMP.door.x + 0.7, STREET_Y, LAMP.door.z), r: 1.2, color: [0.1, 0.075, 0.04] },
+    ]),
+  );
 
   // --- Wet street, rain, steam, mist, halos. ---
   const wet = buildWetStreet(shared, rig.fx);
   scene.add(wet);
   scene.add(car.beams);
-  const rain = buildRain(shared, rig.fx, car.head, hi ? 5200 : 2600, [...cinema.drips, ...block.drips]);
+  const ROOF = WALK_Y + 7.6;
+  const overflow = [
+    // The cinema's gutters brim over at the wings, and the corner block's spills down its corner.
+    { a: new THREE.Vector3(CINE_X0 + 0.3, ROOF, FACADE_Z + 0.14), b: new THREE.Vector3(MARQUEE.x0 - 0.2, ROOF, FACADE_Z + 0.14), n: 10, floor: WALK_Y, period: [1.35, 2.2] as [number, number] },
+    { a: new THREE.Vector3(MARQUEE.x1 + 0.2, ROOF, FACADE_Z + 0.14), b: new THREE.Vector3(CINE_X1 - 0.2, ROOF, FACADE_Z + 0.14), n: 10, floor: WALK_Y, period: [1.35, 2.2] as [number, number] },
+    { a: new THREE.Vector3(CORNER_X + 0.12, WALK_Y + 10.8, FACADE_Z + 0.12), b: new THREE.Vector3(CORNER_X + 0.12, WALK_Y + 10.8, FACADE_Z + 0.12), n: 26, floor: WALK_Y, period: [1.6, 2.0] as [number, number] },
+  ];
+  const rain = buildRain(shared, rig.fx, car.head, hi ? 5200 : 2600, [...cinema.drips, ...block.drips, ...street.drips, ...overflow]);
   scene.add(rain.group);
-  const smoke = new Smoke(shared, rig.fx, 110, new THREE.Vector3(0.22, 0, 0.08));
+  const smoke = new Smoke(shared, rig.fx, 170, new THREE.Vector3(0.22, 0, 0.08));
+  for (const c of inside.cups) smoke.add({ at: c, rate: 1.4, size: 0.035, life: 2.4, alpha: 0.16, rise: 0.14, grow: 3.4, color: [1.0, 0.95, 0.9] });
   smoke.add({ at: ground.manhole.clone().add(new THREE.Vector3(0, 0.05, 0)), rate: 3.2, size: 0.32, life: 6.5, alpha: 0.2, rise: 0.3, grow: 4.2, color: [1.0, 0.95, 0.9] });
   smoke.add({ at: car.exhaust, rate: 2.2, size: 0.1, life: 2.6, alpha: 0.12, rise: 0.06, grow: 5, color: [0.85, 0.85, 0.9] });
-  smoke.add({ at: new THREE.Vector3(2.4, WALK_Y + 12.4, -9.2), rate: 0.8, size: 0.3, life: 6, alpha: 0.12, rise: 0.25, color: [0.8, 0.78, 0.8] });
+  smoke.add({ at: roofs.smoke, rate: 0.8, size: 0.3, life: 6, alpha: 0.12, rise: 0.25, color: [0.8, 0.78, 0.8] });
   scene.add(smoke.mesh);
   scene.add(
     fogSheets(shared, rig.fx, [
@@ -323,13 +433,16 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   for (const y of [7.6, 9.6, 11.6]) halos.add(new THREE.Vector3(CINE_MID, y, -2.6), [1.0, 0.25, 0.45], 0.28, 2.2, bladeLevel);
   halos.add(new THREE.Vector3(CINE_MID, WALK_Y + 12.22, -2.65), [1.0, 0.8, 0.45], 0.4, 1.3);
   halos.add(LAMP.cup.clone(), [0.3, 1.0, 0.85], 0.28, 1.2);
-  for (const x of [2.95, 4.9]) halos.add(new THREE.Vector3(x, WALK_Y + 1.6, FACADE_Z + 0.35), [1.0, 0.7, 0.4], 0.12, 2.2);
+  for (const x of [2.95, 4.9]) halos.add(new THREE.Vector3(x, WALK_Y + 1.6, FACADE_Z + 0.35), [1.0, 0.7, 0.4], 0.1, 2.0);
+  halos.add(LAMP.kiosk.clone(), [1.0, 0.78, 0.5], 0.22, 0.9);
+  halos.add(LAMP.phone.clone().add(new THREE.Vector3(0, -0.08, 0)), [1.0, 0.95, 0.85], 0.16, 1.1);
+  halos.add(LAMP.door.clone(), [1.0, 0.8, 0.5], 0.2, 0.9);
   for (const h of car.head.uHeadPos.value) halos.add(h.clone().add(new THREE.Vector3(-0.05, 0, 0)), [1.0, 0.95, 0.85], 0.55, 0.9);
   halos.add(cinema.boothLamp.clone(), [1.0, 0.8, 0.5], 0.3, 0.6);
   scene.add(halos.mesh);
 
   // --- Townsfolk. ---
-  const folk = buildFolk(atlasTex);
+  const folk = buildFolk(atlasTex, { cafe: inside, street });
   scene.add(folk.group);
   pickables.push(...folk.pickables);
 
@@ -348,8 +461,6 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
         update: (t, dt) => {
           const b = rig.level.blade ?? 1;
           bladeMat.color.setScalar(b < 0.3 ? 0.06 : b);
-          const tv = 0.6 + 0.4 * Math.sin(t * 11) * Math.sin(t * 3.7 + 1) + (Math.sin(t * 0.9) > 0.8 ? 0.4 : 0);
-          tvMat.color.setRGB(tv * 0.9, tv, tv * 1.15);
           renderer.getDrawingBufferSize(size);
           rain.update(ctx.camera, size.y);
           halos.update(t);
@@ -372,6 +483,6 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       saturation: 1.12,
     },
     reflectionY: STREET_Y,
-    hideInReflection: [wet],
+    hideInReflection: [wet, ...unmirrored, ...folk.indoor],
   };
 }

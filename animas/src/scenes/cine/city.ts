@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import { Batch, M, lathe } from '../../common';
 import { NEON } from './cinema';
 import { arc, box, tube, type Kit } from './kit';
-import { AWNING, BACK_KERB, BACK_Z, CAFE_X0, CINE_X1, CORNER_X, FACADE_Z, FRONT_KERB, HALF, LAMP, SIDE_KERB, STREET_Y, WALK_Y } from './layout';
+import { AWNING, BACK_KERB, BACK_Z, CAFE_ROOM, CAFE_X0, CINE_X1, CORNER_X, FACADE_Z, FRONT_KERB, HALF, LAMP, SIDE_KERB, STREET_Y, WALK_Y } from './layout';
 import { R, atlasPlane } from './paint';
 import { DRAIN } from './wet';
 
-const BRICK = 0x8a4a36;
 const BRICK_DARK = 0x5e2e22;
 const SHOP_GREEN = 0x173a2c;
 
@@ -62,21 +61,25 @@ function streetLamp(kit: Kit, base: THREE.Vector3, h: number, glow: THREE.Color)
   kit.iron.add(lathe([[0, 0], [0.09, 0], [0.06, 0.05], [0.02, 0.12], [0, 0.18]], 10), M(base.x, base.y + h + 0.18, base.z));
 }
 
-/** A window of the apartments: the picture of its room, glass, a stone sill and lintel, dark reveals. */
-function flatWindow(kit: Kit, m: THREE.Matrix4, w: number, h: number, kind: number, k: number, tv?: Batch): void {
+/** A window of the apartments: the room behind it (interior-mapped), glass, a stone sill and lintel, dark reveals, and the grime the sill sheds. */
+function flatWindow(kit: Kit, m: THREE.Matrix4, w: number, h: number, kind: number, seed: number, lum: number): void {
   const at = (x: number, y: number, z: number) => m.clone().multiply(M(x, y, z));
-  (kind === 4 && tv ? tv : kit.atlas).add(atlasPlane(w, h, R.flats[kind]), at(0, 0, 0.012), { color: new THREE.Color(k, k, k) });
-  kit.glass.add(new THREE.PlaneGeometry(w, h), at(0, 0, 0.05));
-  kit.stone.add(new THREE.BoxGeometry(w + 0.22, 0.08, 0.18), at(0, -h / 2 - 0.04, 0.07), { color: 0xc8bea8 });
-  kit.stone.add(new THREE.BoxGeometry(w + 0.18, 0.16, 0.07), at(0, h / 2 + 0.08, 0.03), { color: 0xc8bea8 });
-  for (const s of [-1, 1]) kit.paint.add(new THREE.BoxGeometry(0.05, h, 0.06), at(s * (w / 2 + 0.025), 0, 0.03), { color: 0x1a120e });
-  kit.paint.add(new THREE.BoxGeometry(w, 0.04, 0.03), at(0, 0, 0.03), { color: 0x2a1c14 });
+  kit.rooms.add(new THREE.PlaneGeometry(w, h), at(0, 0, 0.004), { color: new THREE.Color(kind, seed, lum) });
+  kit.glass.add(new THREE.PlaneGeometry(w, h), at(0, 0, 0.03));
+  kit.stone.add(new THREE.BoxGeometry(w + 0.22, 0.08, 0.2), at(0, -h / 2 - 0.04, 0.1), { color: 0xc8bea8 });
+  kit.stone.add(new THREE.BoxGeometry(w + 0.18, 0.16, 0.08), at(0, h / 2 + 0.08, 0.04), { color: 0xc8bea8 });
+  // Reveals: a frame standing proud of the wall, as if the window were set back in its thickness.
+  for (const s of [-1, 1]) kit.paint.add(new THREE.BoxGeometry(0.05, h, 0.08), at(s * (w / 2 + 0.025), 0, 0.04), { color: 0x2a1610 });
+  kit.paint.add(new THREE.BoxGeometry(w + 0.1, 0.05, 0.08), at(0, h / 2 + 0.025, 0.04), { color: 0x2a1610 });
+  kit.paint.add(new THREE.BoxGeometry(w, 0.035, 0.03), at(0, 0, 0.018), { color: 0x2a1c14 });
+  kit.paint.add(new THREE.BoxGeometry(0.03, h, 0.03), at(0, 0, 0.018), { color: 0x2a1c14 });
+  kit.grime.add(new THREE.PlaneGeometry(w + 0.34, 1.05), at(0, -h / 2 - 0.62, 0.006));
 }
 
 export interface Block {
   awning: THREE.BufferGeometry;
-  /** The window with the television in it (its brightness flickers). */
-  tv: Batch;
+  /** The café's windows, for the steamed glass: centre, size, which way they face, whether lettered. */
+  panes: { c: THREE.Vector3; w: number; h: number; ry: number; letters: boolean }[];
   /** Drip line along the awning's front. */
   drips: { a: THREE.Vector3; b: THREE.Vector3; n: number; floor: number }[];
   /** Where the newspaper seller stands, sheltered. */
@@ -94,38 +97,61 @@ export function buildBlock(kit: Kit): Block {
   const X1 = CORNER_X;
   const Z1 = FACADE_Z;
   const TOP = Y + 11.0;
-  box(kit.plaster, X0, Y - 0.05, BACK_Z, X1, TOP, Z1, BRICK, 0.5);
+  const RM = CAFE_ROOM;
+  const brick = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: THREE.ColorRepresentation = 0xffffff) => box(kit.brick, x0, y0, z0, x1, y1, z1, c, 1);
+  // The brick: the floors above, and round the café's room on the ground floor.
+  brick(X0, Y + 2.35, BACK_Z, X1, TOP, Z1);
+  brick(X0, Y - 0.05, BACK_Z, X1, Y + 2.35, RM.z0);
+  brick(X0, Y - 0.05, RM.z0, RM.x0, Y + 2.35, Z1);
+  brick(RM.x1, Y - 0.05, RM.z0, X1, Y + 2.35, -5.95);
+  brick(RM.x1, Y - 0.05, -4.05, X1, Y + 2.35, Z1);
+  brick(RM.x1, Y - 0.05, -5.95, X1, Y + 0.72, -4.05);
   // The gap between the cinema and the block: a party wall, set back, with a downpipe.
-  box(kit.plaster, CINE_X1, Y - 0.05, BACK_Z, X0, Y + 8.4, Z1 - 0.12, BRICK_DARK, 0.5);
+  brick(CINE_X1, Y - 0.05, BACK_Z, X0, Y + 8.4, Z1 - 0.12, 0x8a7a70);
   kit.iron.add(new THREE.CylinderGeometry(0.045, 0.045, 7.3, 8), M((CINE_X1 + X0) / 2, Y + 3.7, Z1 - 0.06));
   kit.iron.add(new THREE.CylinderGeometry(0.06, 0.045, 0.2, 8).rotateX(0.7), M((CINE_X1 + X0) / 2, Y + 0.1, Z1 + 0.02));
 
-  // Ground floor shopfront in green enamel.
-  box(kit.paint, X0, Y, Z1, X1, Y + 0.7, Z1 + 0.1, SHOP_GREEN);
+  // Ground floor shopfront in green enamel: risers, pilasters, the fascia; a gap for the door.
+  const DX0 = 5.97;
+  const DX1 = 6.73;
+  box(kit.paint, X0, Y, Z1, DX0, Y + 0.7, Z1 + 0.1, SHOP_GREEN);
+  box(kit.paint, DX1, Y, Z1, X1, Y + 0.7, Z1 + 0.1, SHOP_GREEN);
   box(kit.paint, X1 - 0.1, Y, -6.4, X1 + 0.1, Y + 0.7, Z1 + 0.1, SHOP_GREEN);
-  box(kit.paint, X0, Y + 2.35, Z1, X1 + 0.1, Y + 3.15, Z1 + 0.12, SHOP_GREEN);
+  box(kit.paint, X0, Y + 2.35, Z1, X1, Y + 3.15, Z1 + 0.12, SHOP_GREEN);
   box(kit.paint, X1, Y + 2.35, -6.4, X1 + 0.12, Y + 3.15, Z1, SHOP_GREEN);
+  box(kit.paint, DX0, Y + 2.02, Z1, DX1, Y + 2.35, Z1 + 0.1, SHOP_GREEN);
   for (const x of [X0 + 0.15, 3.95, 5.85, X1 - 0.15]) box(kit.paint, x - 0.12, Y + 0.7, Z1, x + 0.12, Y + 2.35, Z1 + 0.14, SHOP_GREEN);
-  box(kit.paint, X1, Y + 0.7, -6.3, X1 + 0.14, Y + 2.35, -6.0, SHOP_GREEN);
-  box(kit.paint, X1, Y + 0.7, Z1 - 0.15, X1 + 0.14, Y + 2.35, Z1, SHOP_GREEN);
-  const win = (x0: number, x1: number, r: [number, number, number, number]) => {
-    kit.atlas.add(atlasPlane(x1 - x0, 1.62, r), M((x0 + x1) / 2, Y + 1.53, Z1 + 0.03), { color: new THREE.Color(1.5, 1.38, 1.22) });
+  box(kit.paint, X1, Y + 0.7, -6.3, X1 + 0.14, Y + 2.35, -5.95, SHOP_GREEN);
+  box(kit.paint, X1, Y + 0.7, -4.05, X1 + 0.14, Y + 2.35, Z1, SHOP_GREEN);
+  // Brass kick strip along the risers.
+  box(kit.chrome, X0, Y + 0.02, Z1 + 0.1, DX0, Y + 0.1, Z1 + 0.115);
+  box(kit.chrome, DX1, Y + 0.02, Z1 + 0.1, X1, Y + 0.1, Z1 + 0.115);
+  const panes: Block['panes'] = [];
+  const win = (x0: number, x1: number, letters: boolean) => {
     kit.glass.add(new THREE.PlaneGeometry(x1 - x0, 1.62), M((x0 + x1) / 2, Y + 1.53, Z1 + 0.08));
     box(kit.chrome, x0, Y + 0.7, Z1 + 0.04, x1, Y + 0.74, Z1 + 0.12);
+    panes.push({ c: new THREE.Vector3((x0 + x1) / 2, Y + 1.53, Z1 + 0.065), w: x1 - x0, h: 1.62, ry: 0, letters });
   };
-  win(X0 + 0.27, 3.83, R.cafeWin);
-  win(4.07, 5.73, R.cafeWin2);
-  // The door, half glazed.
-  kit.atlas.add(atlasPlane(0.72, 2.0, R.cafeDoor), M(6.36, Y + 1.0, Z1 + 0.03), { color: new THREE.Color(1.3, 1.2, 1.05) });
-  kit.glass.add(new THREE.PlaneGeometry(0.72, 2.0), M(6.36, Y + 1.0, Z1 + 0.08));
-  box(kit.chrome, 6.62, Y + 0.95, Z1 + 0.06, 6.65, Y + 1.15, Z1 + 0.12);
+  win(X0 + 0.27, 3.83, true);
+  win(4.07, 5.73, false);
+  // The door: green, half glazed, a brass kick plate and handle.
+  box(kit.paint, DX0 + 0.03, Y, Z1 - 0.02, DX1 - 0.03, Y + 2.0, Z1 + 0.03, SHOP_GREEN);
+  kit.atlas.add(atlasPlane(0.5, 0.82, R.doorGlass), M((DX0 + DX1) / 2, Y + 1.42, Z1 + 0.035), { color: new THREE.Color(1.2, 1.1, 0.95) });
+  kit.glass.add(new THREE.PlaneGeometry(0.5, 0.82), M((DX0 + DX1) / 2, Y + 1.42, Z1 + 0.05));
+  box(kit.chrome, DX0 + 0.08, Y + 0.05, Z1 + 0.03, DX1 - 0.08, Y + 0.28, Z1 + 0.04);
+  box(kit.chrome, DX1 - 0.13, Y + 0.95, Z1 + 0.03, DX1 - 0.1, Y + 1.15, Z1 + 0.1);
+  box(kit.chrome, DX0 + 0.06, Y + 0.98, Z1 + 0.03, DX1 - 0.06, Y + 1.01, Z1 + 0.045);
   // Side window on the side street.
-  kit.atlas.add(atlasPlane(1.9, 1.62, R.cafeWin2, true), M(X1 + 0.03, Y + 1.53, -5.0, Math.PI / 2), { color: new THREE.Color(1.4, 1.3, 1.15) });
   kit.glass.add(new THREE.PlaneGeometry(1.9, 1.62), M(X1 + 0.08, Y + 1.53, -5.0, Math.PI / 2));
+  box(kit.chrome, X1 + 0.04, Y + 0.7, -5.95, X1 + 0.12, Y + 0.74, -4.05);
+  panes.push({ c: new THREE.Vector3(X1 + 0.065, Y + 1.53, -5.0), w: 1.9, h: 1.62, ry: Math.PI / 2, letters: false });
   // The name in gilt on black glass, above the awning.
   kit.atlas.add(atlasPlane(3.3, 0.96, R.cafeName), M(4.15, Y + 3.62, Z1 + 0.02), { color: new THREE.Color(1.25, 1.2, 1.1) });
   box(kit.chrome, 2.45, Y + 3.1, Z1, 5.85, Y + 3.14, Z1 + 0.06);
   box(kit.chrome, 2.45, Y + 4.1, Z1, 5.85, Y + 4.14, Z1 + 0.06);
+  // Enamel street plates on the corner.
+  kit.print.add(atlasPlane(0.78, 0.16, R.plateAv), M(X1 - 0.5, Y + 3.62, Z1 + 0.02));
+  kit.print.add(atlasPlane(0.78, 0.16, R.plateCalle), M(X1 + 0.02, Y + 3.62, Z1 - 0.5, Math.PI / 2));
 
   // String course and cornice.
   box(kit.stone, X0, Y + 3.2, Z1 - 0.02, X1 + 0.08, Y + 3.3, Z1 + 0.08, 0xb8ae98);
@@ -140,28 +166,31 @@ export function buildBlock(kit: Kit): Block {
     [2.4, -9.2],
     [3.6, -9.2],
   ]) {
-    box(kit.plaster, x - 0.3, TOP, z - 0.25, x + 0.3, TOP + 1.2, z + 0.25, BRICK_DARK, 0.5);
+    box(kit.brick, x - 0.3, TOP, z - 0.25, x + 0.3, TOP + 1.2, z + 0.25, 0xb0a098, 1);
     box(kit.stone, x - 0.36, TOP + 1.2, z - 0.31, x + 0.36, TOP + 1.3, z + 0.31, 0x8a8478);
   }
 
   // Flats: three floors of windows on both faces; a few lit.
-  const tv = new Batch();
   const kinds = [
-    [2, 0, 3, 2, 1, 3, 2, 2],
-    [3, 2, 1, 2, 3, 2, 4, 3],
-    [2, 3, 2, 0, 2, 1, 3, 2],
+    [2, 0, 5, 2, 1, 3, 2, 2],
+    [3, 2, 1, 2, 5, 2, 4, 3],
+    [2, 5, 2, 0, 2, 1, 3, 2],
   ];
   for (let f = 0; f < 3; f++) {
     const y = Y + 3.6 + f * 2.75 + 1.5;
     [2.6, 3.85, 5.1, 6.35].forEach((x, i) => {
       const kind = kinds[f][i];
-      flatWindow(kit, M(x, y, Z1), 0.82, 1.45, kind, kind < 2 ? 1.35 : 1, tv);
+      flatWindow(kit, M(x, y, Z1), 0.82, 1.45, kind, ((f * 8 + i) * 0.137) % 1, kind === 0 || kind === 1 ? 1.25 : 1);
     });
     [-4.35, -5.65, -6.95, -8.25].forEach((z, i) => {
       const kind = kinds[f][4 + i];
-      flatWindow(kit, M(X1, y, z, Math.PI / 2), 0.82, 1.45, kind, kind < 2 ? 1.35 : 1, tv);
+      flatWindow(kit, M(X1, y, z, Math.PI / 2), 0.82, 1.45, kind, ((f * 8 + i + 4) * 0.137 + 0.05) % 1, kind === 0 || kind === 1 ? 1.25 : 1);
     });
   }
+  // Grime: under the cornice and the string course.
+  kit.grime.add(new THREE.PlaneGeometry(X1 - X0, 1.6), M((X0 + X1) / 2, TOP - 1.25, Z1 + 0.004));
+  kit.grime.add(new THREE.PlaneGeometry(Z1 - BACK_Z, 1.6), M(X1 + 0.004, TOP - 1.25, (BACK_Z + Z1) / 2, Math.PI / 2));
+  kit.grime.add(new THREE.PlaneGeometry(X1 - X0, 0.9), M((X0 + X1) / 2, Y + 3.2 - 0.5, Z1 + 0.13));
 
   // The fire escape down the side street.
   const FX0 = X1 + 0.02;
@@ -315,7 +344,7 @@ export function buildBlock(kit: Kit): Block {
 
   return {
     awning: ag.geometry(),
-    tv,
+    panes,
     drips: [{ a: new THREE.Vector3(AWNING.x0 + 0.05, AWNING.y - 0.26, AWNING.z1 + 0.02), b: new THREE.Vector3(AWNING.x1 - 0.05, AWNING.y - 0.26, AWNING.z1 + 0.02), n: 20, floor: WALK_Y }],
     seller: new THREE.Vector3(2.75, WALK_Y, -2.75),
   };

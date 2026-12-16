@@ -1,16 +1,49 @@
 import { DEPTH_GLSL, LAYER_FX, THREE, type SharedUniforms } from '../../common';
-import { HALL_GLSL } from './layout';
+import { DOOR_Z, FLOOR, GROUND, HALL, HALL_GLSL } from './layout';
+
+const NOISE = /* glsl */ `
+float h13(vec3 p) { return fract(sin(dot(p, vec3(17.1, 31.7, 11.3))) * 43758.5453); }
+float n3(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+`;
+
+/**
+ * Where the sun's ray from p crossed the east wall's windows, the grime on the panes (whitewash splashes, streaks
+ * run down by the rain, a few wiped clear) mottles the light: the shafts in the air and the patches on the floor
+ * both go through this, so they agree. 1 where the light came another way (the door, the roof, outside the hall).
+ */
+const GOBO_GLSL = /* glsl */ `
+float sunGobo(vec3 p, vec3 sd) {
+  if (hallInside(p) < 0.5) return 1.0;
+  float s = (${HALL.x1.toFixed(3)} - p.x) / max(sd.x, 0.05);
+  if (s < 0.0) return 1.0;
+  vec3 q = p + sd * s;
+  if (q.y > 5.52 || q.y < 2.05) return 1.0;
+  if (q.z > ${DOOR_Z.zb.toFixed(3)} && q.z < ${DOOR_Z.zf.toFixed(3)} && q.y < 3.95) return 1.0;
+  float a = n3(vec3(q.y * 2.3, q.z * 2.3, 3.7));
+  float b = n3(vec3(q.y * 1.3, q.z * 15.0, 8.1));
+  float c = n3(vec3(q.y * 7.0, q.z * 7.0, 1.3));
+  float g = clamp(a * 0.6 + b * 0.45 + c * 0.25 - 0.3, 0.0, 1.0);
+  return 0.32 + 0.9 * smoothstep(0.12, 0.75, g);
+}
+`;
 
 /**
  * The sky's light reaches the inside of the hall only through its open front and its glass, so indirect light is
  * cut down there (and more so toward the back). The environment map knows nothing of the roof, so every lit
  * material in the scene goes through this: a world-position test against the hall's volume. Translucency (petals,
- * whitewashed glass) is folded in here too, since a material has one onBeforeCompile.
+ * whitewashed glass), grime at the foot of walls and the window glass's shadow pattern are folded in here too,
+ * since a material has one onBeforeCompile.
  */
-export function shade<T extends THREE.MeshStandardMaterial>(m: T, o: { translucent?: number; key?: string } = {}): T {
+export function shade<T extends THREE.MeshStandardMaterial>(m: T, o: { translucent?: number; key?: string; grime?: number } = {}): T {
   const tr = o.translucent ?? 0;
+  const grime = o.grime ?? 0;
   m.onBeforeCompile = (s) => {
     s.uniforms.uTranslucency = { value: tr };
+    s.uniforms.uGrime = { value: grime };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOccW;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -22,12 +55,32 @@ export function shade<T extends THREE.MeshStandardMaterial>(m: T, o: { transluce
   vOccW = (modelMatrix * ow).xyz;
 }`,
     );
+    const lightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(
+      'getDirectionalLightInfo( directionalLight, directLight );',
+      'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= sunGobo(vOccW, directionalLight.direction * mat3(viewMatrix));',
+    );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vOccW;\nuniform float uTranslucency;\n${HALL_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vOccW;\nuniform float uTranslucency;\nuniform float uGrime;\n${HALL_GLSL}\n${NOISE}\n${GOBO_GLSL}`)
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uTranslucency;',
+        `#include <emissivemap_fragment>
+if (uGrime > 0.0) {
+  // Grime: splashed up the foot of every wall and post (the floor's level is a step higher in the hall), and
+  // stains run down from ledges.
+  vec3 wN = (vec4(normal, 0.0) * viewMatrix).xyz;
+  float vert = 1.0 - smoothstep(0.45, 0.8, abs(wN.y));
+  float floorY = mix(${GROUND.toFixed(3)}, ${FLOOR.toFixed(3)}, step(0.5, hallInside(vec3(vOccW.x, ${FLOOR.toFixed(3)} + 0.5, vOccW.z))));
+  float gy = max(vOccW.y - floorY, 0.0);
+  float low = 1.0 - smoothstep(0.0, 0.3 + 0.35 * n3(vOccW * 2.7), gy);
+  float splash = 0.55 + 0.45 * n3(vOccW * vec3(11.0, 3.0, 11.0));
+  float runs = smoothstep(0.62, 0.9, n3(vOccW * vec3(5.0, 0.35, 5.0))) * vert;
+  float blot = smoothstep(0.58, 0.86, n3(vOccW * 0.9 + 4.0));
+  float g = uGrime * clamp(vert * low * splash + runs * 0.45 + blot * 0.3, 0.0, 1.0);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.53, 0.46), g);
+}
+totalEmissiveRadiance += diffuseColor.rgb * uTranslucency;`,
       )
+      .replace('#include <lights_fragment_begin>', lightsBegin)
       .replace(
         '#include <lights_fragment_end>',
         `{
@@ -47,23 +100,15 @@ export function shade<T extends THREE.MeshStandardMaterial>(m: T, o: { transluce
 #include <lights_fragment_end>`,
       );
   };
-  m.customProgramCacheKey = () => `mercado-occ-${tr}-${o.key ?? ''}`;
+  m.customProgramCacheKey = () => `mercado-occ2-${tr}-${grime}-${o.key ?? ''}`;
   return m;
 }
 
 /** A private copy of a (cached, shared) material, patched for the hall. */
-export function own<T extends THREE.MeshStandardMaterial>(m: T, o: { translucent?: number } = {}): T {
+export function own<T extends THREE.MeshStandardMaterial>(m: T, o: { translucent?: number; grime?: number; key?: string } = {}): T {
   return shade(m.clone() as T, o);
 }
 
-const NOISE = /* glsl */ `
-float h13(vec3 p) { return fract(sin(dot(p, vec3(17.1, 31.7, 11.3))) * 43758.5453); }
-float n3(vec3 p) {
-  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-`;
 
 const SUN_SHADOW = /* glsl */ `
 uniform sampler2DShadow uShadow;
@@ -93,6 +138,8 @@ export interface VolumeOpts {
   /** Thicker toward the ground: density × (1 + k) at the floor, fading to × 1 by this height. */
   lowY?: number;
   lowK?: number;
+  /** Mottle the light that came in through the east windows' dirty glass. */
+  gobo?: boolean;
 }
 
 /**
@@ -120,6 +167,7 @@ export function sunVolume(shared: SharedUniforms, sun: THREE.DirectionalLight, o
     uHall: { value: o.hall ? 1 : 0 },
     uLowY: { value: o.lowY ?? 1 },
     uLowK: { value: o.lowK ?? 0 },
+    uGobo: { value: o.gobo ? 1 : 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -138,13 +186,14 @@ void main() {
     fragmentShader: /* glsl */ `
 uniform sampler2D tDepth;
 uniform vec2 uResolution, uNearFar;
-uniform float uTime, uInReflection, uDensity, uSteps, uHall, uLowY, uLowK;
+uniform float uTime, uInReflection, uDensity, uSteps, uHall, uLowY, uLowK, uGobo;
 uniform vec3 uColor, uMin, uMax, uSoftLo, uSoftHi, uExMin, uExMax, uSunDir;
 varying vec3 vWorld;
 ${DEPTH_GLSL}
 ${NOISE}
 ${SUN_SHADOW}
 ${HALL_GLSL}
+${GOBO_GLSL}
 float dens(vec3 p) {
   vec3 a = smoothstep(uMin - 0.001, uMin + uSoftLo, p);
   vec3 b = 1.0 - smoothstep(uMax - uSoftHi, uMax + 0.001, p);
@@ -181,7 +230,11 @@ void main() {
     if (float(i) >= uSteps) break;
     vec3 p = ro + rd * (tN + (float(i) + j) * dt);
     float d = dens(p);
-    if (d > 0.002) acc += d * sunLit(p);
+    if (d > 0.002) {
+      float l = sunLit(p);
+      if (uGobo > 0.5 && l > 0.001) l *= sunGobo(p, uSunDir);
+      acc += d * l;
+    }
   }
   acc *= dt * uDensity;
   // Forward scattering: the haze is brightest looking toward the sun.

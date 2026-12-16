@@ -1,4 +1,5 @@
 import { THREE, Batch, M, boxUp, clamp, fbm2, smooth, type Materials } from '../../common';
+import { weather } from './weather';
 
 /**
  * The hillside: a street along the front, a low boundary wall, then four terraces climbing away from the viewer,
@@ -43,6 +44,9 @@ export function ground(x: number, z: number): number {
   const front = i === 0 ? FRONT_Z : wallZ(i - 1, x);
   return LEVEL[i] + (front - z) * 0.035 + fbm2(x * 0.35 + 3, z * 0.35, 3, 11) * 0.12;
 }
+
+/** Height of the front wall's coping top at x (the gate's pillars aside). */
+export const frontTop = (_x: number) => 0.4 + 1.32 - 0.2 + 0.07;
 
 /** Height of the terrace at the back of wall i (its top, before the coping). */
 export const wallTop = (i: number, x: number) => ground(x, wallZ(i, x) - WALL_T - 0.05);
@@ -190,7 +194,7 @@ export function buildTerrain(mats: Materials, r: () => number): Terrain {
       const y = s.bottom.y + rise * (k + 1);
       const depth = k === s.steps - 1 ? zf - (zw - WALL_T - 0.15) : TREAD + 0.02;
       const bot = s.bottom.y - 0.3;
-      stone.add(boxUp(STAIR_W, y - bot, depth), M(s.x, bot, zf - depth / 2), { uv: 1.3, shade: stoneShade(k % 2 ? 0x9a9182 : 0x958c7c) });
+      stone.add(wornStep(STAIR_W, y - bot, depth, 0.018 + r() * 0.012), M(s.x, bot, zf - depth / 2), { uv: 1.3, shade: stoneShade(k % 2 ? 0x9a9182 : 0x958c7c) });
     }
     for (const side of [-1, 1]) {
       const cx = s.x + side * (STAIR_W / 2 + 0.12);
@@ -273,9 +277,35 @@ export function buildTerrain(mats: Materials, r: () => number): Terrain {
     stairs,
     finish() {
       const s = soil.mesh(mats.surface('soil', 0x7a6a56, { roughness: 1 }), false, true);
-      const st = stone.mesh(mats.surface('ashlar', 0x9c968a, { roughness: 1, normalScale: 1.1 }), true, true);
+      const st = stone.mesh(weather(mats.surface('ashlar', 0x9c968a, { roughness: 1, normalScale: 1.1 }).clone(), 'wall'), true, true);
       group.add(s, st);
       pickables.push(s, st);
     },
   };
+}
+
+/**
+ * A stone step worn by a century of feet: its tread dished in the middle (most toward the front, where feet land),
+ * its nosing rounded off. Base at y = 0, front at +z.
+ */
+export function wornStep(w: number, h: number, d: number, wear = 0.022): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d, 10, 1, 3);
+  g.translate(0, h / 2, 0);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    if (y < h - 1e-4) continue;
+    const u = pos.getX(i) / (w / 2);
+    const fz = (z + d / 2) / d;
+    y -= wear * Math.max(0, 1 - u * u) * (0.35 + 0.65 * fz);
+    if (z > d / 2 - 1e-4) {
+      y -= 0.012;
+      z -= 0.012;
+    }
+    pos.setY(i, y);
+    pos.setZ(i, z);
+  }
+  g.computeVertexNormals();
+  return g;
 }

@@ -47,6 +47,19 @@ export const R = {
   glassBlock: [1354, 1160, 60, 128] as Rect,
   starPanel: [1424, 1160, 128, 128] as Rect,
   vitrolite: [1564, 1160, 128, 128] as Rect,
+  /** Magazine covers on the kiosk (lit by the scene, not glowing). */
+  mags: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [8 + i * 100, 1300, 92, 126] as Rect),
+  kioskSign: [816, 1300, 440, 74] as Rect,
+  phoneSign: [816, 1384, 300, 44] as Rect,
+  plateAv: [1268, 1300, 340, 70] as Rect,
+  plateCalle: [1268, 1380, 340, 70] as Rect,
+  /** Paper bills pasted on the side street's wall. */
+  bills: [0, 1, 2, 3].map((i) => [8 + i * 210, 1440, 200, 290] as Rect),
+  kioskBack: [850, 1440, 300, 200] as Rect,
+  clock: [1160, 1440, 96, 96] as Rect,
+  cafeMenu: [1268, 1440, 200, 130] as Rect,
+  doorGlass: [1480, 1440, 120, 160] as Rect,
+  phoneDial: [1612, 1300, 64, 96] as Rect,
 };
 
 /** Map a geometry's own 0..1 UVs into an atlas rectangle (in place). */
@@ -686,6 +699,358 @@ function newspaper(g: CanvasRenderingContext2D, r: Rect): void {
     for (let l = 0; l < 7; l++) g.fillRect(x0 + 10 + c * ((W - 20) / 4), y0 + 72 + l * 7, (W - 20) / 4 - 8, 3);
 }
 
+
+// --- The front pavement's kiosk, the telephone box, enamel plates, bills on the side street. ---------------------
+
+interface MagSpec {
+  name: string;
+  bg: string;
+  ink: string;
+  art: 'face' | 'star' | 'heart' | 'car' | 'flower' | 'mask' | 'stripes' | 'dancers';
+}
+const MAGS: MagSpec[] = [
+  { name: 'LUNA LLENA', bg: '#1c2a6a', ink: '#ffe9a8', art: 'face' },
+  { name: 'ESTRELLAS', bg: '#c8282e', ink: '#fff4e0', art: 'star' },
+  { name: 'EL FAROL', bg: '#e8e0cc', ink: '#16130e', art: 'stripes' },
+  { name: 'CORAZONES', bg: '#e86a8a', ink: '#2a0410', art: 'heart' },
+  { name: 'MOTOR', bg: '#f0b028', ink: '#141210', art: 'car' },
+  { name: 'JARDÍN', bg: '#2a7a4a', ink: '#f4f0d8', art: 'flower' },
+  { name: 'LA RISA', bg: '#f4e040', ink: '#a01818', art: 'mask' },
+  { name: 'BAILE', bg: '#4a1a5a', ink: '#ffd8f0', art: 'dancers' },
+];
+
+function magazine(g: CanvasRenderingContext2D, r: Rect, m: MagSpec, seed: number): void {
+  const [x0, y0, W, H] = r;
+  const rnd = rng(seed);
+  g.save();
+  g.beginPath();
+  g.rect(x0, y0, W, H);
+  g.clip();
+  g.fillStyle = m.bg;
+  g.fillRect(x0, y0, W, H);
+  const cx = x0 + W / 2;
+  const cy = y0 + H * 0.6;
+  g.fillStyle = m.ink;
+  switch (m.art) {
+    case 'face':
+      skull(g, cx, cy, 44, '#f2e8d0', '#1a1430');
+      g.fillStyle = '#d84a6a';
+      for (let i = 0; i < 5; i++) {
+        g.beginPath();
+        g.arc(cx - 24 + i * 12, cy - 26, 6, 0, Math.PI * 2);
+        g.fill();
+      }
+      break;
+    case 'star':
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const rr = i % 2 ? 14 : 34;
+        g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      g.fill();
+      break;
+    case 'stripes':
+      g.font = `800 15px ${SANS}`;
+      g.textAlign = 'center';
+      g.fillText('¡SIGUE LA LLUVIA!', cx, y0 + 46);
+      for (let c = 0; c < 3; c++) for (let l = 0; l < 8; l++) g.fillRect(x0 + 6 + c * 28, y0 + 56 + l * 8, 24, 3);
+      break;
+    case 'heart':
+      g.beginPath();
+      g.moveTo(cx, cy + 26);
+      g.bezierCurveTo(cx - 44, cy - 4, cx - 20, cy - 36, cx, cy - 14);
+      g.bezierCurveTo(cx + 20, cy - 36, cx + 44, cy - 4, cx, cy + 26);
+      g.fill();
+      break;
+    case 'car':
+      g.beginPath();
+      g.ellipse(cx, cy, 38, 14, 0, Math.PI, 0);
+      g.fill();
+      g.fillRect(cx - 40, cy, 80, 10);
+      g.fillStyle = m.bg;
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.arc(cx + s * 24, cy + 12, 8, 0, Math.PI * 2);
+        g.fill();
+      }
+      break;
+    case 'flower':
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.fillStyle = '#ff9a1c';
+        g.beginPath();
+        g.ellipse(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14, 12, 6, a, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#7a2a08';
+      g.beginPath();
+      g.arc(cx, cy, 8, 0, Math.PI * 2);
+      g.fill();
+      break;
+    case 'mask':
+      skull(g, cx, cy, 40, '#fff8e8', '#a01818', 0.4);
+      break;
+    case 'dancers':
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.arc(cx + s * 14, cy - 26, 8, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.moveTo(cx + s * 14, cy - 16);
+        g.lineTo(cx + s * 30, cy + 30);
+        g.lineTo(cx + s * 2, cy + 30);
+        g.fill();
+      }
+      break;
+  }
+  // The masthead.
+  g.fillStyle = m.ink;
+  g.font = `800 ${m.name.length > 8 ? 15 : 19}px ${SANS}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
+  g.fillText(m.name, cx, y0 + 5);
+  g.fillRect(x0 + 6, y0 + 27, W - 12, 2);
+  // Cover lines.
+  for (let i = 0; i < 3; i++) {
+    g.globalAlpha = 0.7;
+    g.fillRect(x0 + 6, y0 + H - 22 + i * 6 - 10, 20 + rnd() * 40, 3);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+}
+
+function enamelPlate(g: CanvasRenderingContext2D, r: Rect, text: string): void {
+  const [x0, y0, W, H] = r;
+  g.fillStyle = '#123a7a';
+  g.fillRect(x0, y0, W, H);
+  g.strokeStyle = '#f2f0e8';
+  g.lineWidth = 5;
+  g.strokeRect(x0 + 6, y0 + 6, W - 12, H - 12);
+  g.fillStyle = '#f2f0e8';
+  g.font = `700 ${Math.round(H * 0.46)}px ${SANS}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, x0 + W / 2, y0 + H / 2 + 2);
+  // Chips in the enamel, rust weeping from the screws.
+  const rnd = rng(x0 + y0);
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(30,26,20,${0.4 + rnd() * 0.5})`;
+    g.beginPath();
+    g.arc(x0 + rnd() * W, y0 + (rnd() < 0.5 ? rnd() * 10 : H - rnd() * 10), 1 + rnd() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (const sx of [x0 + 14, x0 + W - 14]) {
+    g.fillStyle = '#5a5248';
+    g.beginPath();
+    g.arc(sx, y0 + H / 2, 4, 0, Math.PI * 2);
+    g.fill();
+    const run = g.createLinearGradient(0, y0 + H / 2, 0, y0 + H);
+    run.addColorStop(0, 'rgba(120,60,20,0.7)');
+    run.addColorStop(1, 'rgba(120,60,20,0)');
+    g.fillStyle = run;
+    g.fillRect(sx - 2, y0 + H / 2, 4, H / 2);
+  }
+}
+
+interface BillSpec {
+  lines: [string, number, string][];
+  bg: string;
+  art?: 'skull' | 'ring' | 'bottle' | 'fan';
+}
+const BILLS: BillSpec[] = [
+  { bg: '#e8d8b0', lines: [['GRAN BAILE', 34, '#9a1a14'], ['DE ÁNIMAS', 30, '#9a1a14'], ['SALÓN AZUL', 18, '#1a2a5a'], ['SÁBADO · 9 P.M.', 16, '#1a1a1a']], art: 'fan' },
+  { bg: '#f0e6c8', lines: [['ELIXIR DEL', 22, '#1a3a2a'], ['DR. MÁRMOL', 30, '#1a3a2a'], ['para huesos', 17, '#5a2a10'], ['cansados', 17, '#5a2a10']], art: 'bottle' },
+  { bg: '#d8402a', lines: [['LUCHA', 40, '#f8e8b0'], ['ESTA NOCHE', 20, '#1a0a04'], ['ARENA DEL', 18, '#f8e8b0'], ['ESTE', 26, '#f8e8b0']], art: 'ring' },
+  { bg: '#e4dcc4', lines: [['CIRCO', 38, '#1a1a6a'], ['HERMANOS', 22, '#a01818'], ['LUNA', 36, '#a01818'], ['¡ÚLTIMA SEMANA!', 14, '#1a1a1a']], art: 'skull' },
+];
+
+function bill(g: CanvasRenderingContext2D, r: Rect, b: BillSpec, seed: number): void {
+  const [x0, y0, W, H] = r;
+  const rnd = rng(seed);
+  g.save();
+  g.beginPath();
+  g.rect(x0, y0, W, H);
+  g.clip();
+  g.fillStyle = b.bg;
+  g.fillRect(x0, y0, W, H);
+  g.strokeStyle = 'rgba(30,20,10,0.6)';
+  g.lineWidth = 3;
+  g.strokeRect(x0 + 8, y0 + 8, W - 16, H - 16);
+  let y = y0 + 22;
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
+  for (const [text, size, col] of b.lines) {
+    g.fillStyle = col;
+    g.font = `800 ${size}px ${SANS}`;
+    g.fillText(text, x0 + W / 2, y);
+    y += size + 6;
+  }
+  const cx = x0 + W / 2;
+  const cy = y + (y0 + H - y) / 2;
+  g.fillStyle = '#1a1a1a';
+  if (b.art === 'skull') skull(g, cx, cy - 6, 54, '#f4ecd8', '#1a1a1a');
+  else if (b.art === 'ring') {
+    g.strokeStyle = '#1a0a04';
+    g.lineWidth = 3;
+    for (let i = 0; i < 3; i++) g.strokeRect(cx - 50, cy - 20 + i * 12, 100, 1);
+    skull(g, cx - 22, cy - 26, 26, '#f8e8b0', '#1a0a04');
+    skull(g, cx + 22, cy - 26, 26, '#f8e8b0', '#1a0a04', -0.6);
+  } else if (b.art === 'bottle') {
+    g.fillStyle = '#2a5a3a';
+    g.fillRect(cx - 16, cy - 20, 32, 48);
+    g.fillRect(cx - 6, cy - 38, 12, 20);
+    g.fillStyle = '#f0e6c8';
+    g.fillRect(cx - 12, cy - 4, 24, 18);
+  } else if (b.art === 'fan') {
+    g.fillStyle = '#1a2a5a';
+    for (let i = 0; i < 7; i++) {
+      g.save();
+      g.translate(cx, cy + 24);
+      g.rotate(-1.0 + i * 0.33);
+      g.fillRect(-4, -54, 8, 54);
+      g.restore();
+    }
+  }
+  // Paste wrinkles, rain runs, a torn corner, the layer underneath showing through.
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = 'rgba(255,255,255,0.12)';
+    g.fillRect(x0, y0 + rnd() * H, W, 2);
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = x0 + rnd() * W;
+    const top = y0 + rnd() * H * 0.5;
+    const run = g.createLinearGradient(0, top, 0, y0 + H);
+    run.addColorStop(0, 'rgba(60,40,20,0)');
+    run.addColorStop(0.3, 'rgba(60,40,20,0.25)');
+    run.addColorStop(1, 'rgba(60,40,20,0.05)');
+    g.fillStyle = run;
+    g.fillRect(x, top, 2 + rnd() * 4, H);
+  }
+  const corner = rnd() < 0.5;
+  g.fillStyle = '#3a2a20';
+  g.beginPath();
+  if (corner) {
+    g.moveTo(x0 + W, y0 + H);
+    g.lineTo(x0 + W - 40 - rnd() * 30, y0 + H);
+    g.lineTo(x0 + W - 10, y0 + H - 30);
+    g.lineTo(x0 + W, y0 + H - 60 - rnd() * 30);
+  } else {
+    g.moveTo(x0, y0);
+    g.lineTo(x0 + 50 + rnd() * 20, y0);
+    g.lineTo(x0 + 18, y0 + 24);
+    g.lineTo(x0, y0 + 46);
+  }
+  g.fill();
+  const dirt = g.createLinearGradient(0, y0 + H * 0.6, 0, y0 + H);
+  dirt.addColorStop(0, 'rgba(40,30,20,0)');
+  dirt.addColorStop(1, 'rgba(40,30,20,0.45)');
+  g.fillStyle = dirt;
+  g.fillRect(x0, y0, W, H);
+  g.restore();
+}
+
+function kioskBack(g: CanvasRenderingContext2D, r: Rect): void {
+  const [x0, y0, W, H] = r;
+  const rnd = rng(901);
+  const wall = g.createRadialGradient(x0 + W / 2, y0 + 10, 4, x0 + W / 2, y0 + H / 2, W * 0.7);
+  wall.addColorStop(0, '#ffe2a8');
+  wall.addColorStop(0.5, '#b06a2a');
+  wall.addColorStop(1, '#3a1a08');
+  g.fillStyle = wall;
+  g.fillRect(x0, y0, W, H);
+  // Shelves of magazines and cigarettes, sweets in jars.
+  for (let s = 0; s < 4; s++) {
+    const sy = y0 + 30 + s * 44;
+    g.fillStyle = '#2a1206';
+    g.fillRect(x0, sy + 34, W, 5);
+    let x = x0 + 4;
+    while (x < x0 + W - 10) {
+      const w = 8 + rnd() * 18;
+      const h = 18 + rnd() * 16;
+      const hue = [8, 30, 45, 200, 350, 120][Math.floor(rnd() * 6)] + rnd() * 20;
+      g.fillStyle = `hsl(${hue},${22 + rnd() * 25}%,${28 + rnd() * 30}%)`;
+      g.fillRect(x, sy + 34 - h, w - 2, h);
+      x += w;
+    }
+  }
+}
+
+function clockFace(g: CanvasRenderingContext2D, r: Rect): void {
+  const [x0, y0, W, H] = r;
+  const cx = x0 + W / 2;
+  const cy = y0 + H / 2;
+  g.fillStyle = '#1a1410';
+  g.fillRect(x0, y0, W, H);
+  g.fillStyle = '#f4ecd8';
+  g.beginPath();
+  g.arc(cx, cy, W * 0.44, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#1a1410';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.fillRect(cx + Math.cos(a) * W * 0.36 - 2, cy + Math.sin(a) * W * 0.36 - 2, 4, 4);
+  }
+  g.lineWidth = 4;
+  g.strokeStyle = '#1a1410';
+  g.beginPath();
+  g.moveTo(cx, cy);
+  g.lineTo(cx + W * 0.2, cy - W * 0.2);
+  g.moveTo(cx, cy);
+  g.lineTo(cx - W * 0.06, cy - W * 0.33);
+  g.stroke();
+}
+
+function cafeMenu(g: CanvasRenderingContext2D, r: Rect): void {
+  const [x0, y0, W, H] = r;
+  g.fillStyle = '#141a14';
+  g.fillRect(x0, y0, W, H);
+  g.strokeStyle = '#8a6a30';
+  g.lineWidth = 6;
+  g.strokeRect(x0 + 3, y0 + 3, W - 6, H - 6);
+  g.fillStyle = '#f0ece0';
+  g.font = `700 22px ${SCRIPT}`;
+  g.textAlign = 'center';
+  g.fillText('Hoy', x0 + W / 2, y0 + 28);
+  g.font = `600 13px ${SANS}`;
+  g.textAlign = 'left';
+  const items = ['café de olla  .20', 'chocolate  .25', 'pan de muerto  .15', 'tamal  .30', 'atole  .15'];
+  items.forEach((t, i) => g.fillText(t, x0 + 14, y0 + 50 + i * 16));
+}
+
+function doorGlass(g: CanvasRenderingContext2D, r: Rect): void {
+  const [x0, y0, W, H] = r;
+  const lit = g.createLinearGradient(0, y0, 0, y0 + H);
+  lit.addColorStop(0, '#ffd890');
+  lit.addColorStop(1, '#a8601c');
+  g.fillStyle = lit;
+  g.fillRect(x0, y0, W, H);
+  g.fillStyle = 'rgba(255,240,220,0.35)';
+  g.fillRect(x0, y0, W, H);
+  g.fillStyle = '#1a1006';
+  g.fillRect(x0 + W / 2 - 3, y0, 6, H);
+  g.fillRect(x0, y0 + H / 2 - 3, W, 6);
+}
+
+function phoneDial(g: CanvasRenderingContext2D, r: Rect): void {
+  const [x0, y0, W, H] = r;
+  g.fillStyle = '#101010';
+  g.fillRect(x0, y0, W, H);
+  g.fillStyle = '#d8d0c0';
+  g.beginPath();
+  g.arc(x0 + W / 2, y0 + H * 0.4, W * 0.32, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#101010';
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 1.6 + 0.6;
+    g.beginPath();
+    g.arc(x0 + W / 2 + Math.cos(a) * W * 0.22, y0 + H * 0.4 + Math.sin(a) * W * 0.22, 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = '#b89a50';
+  g.fillRect(x0 + 10, y0 + H * 0.78, W - 20, 6);
+}
+
 /** The atlas of glowing pictures. */
 export function glowAtlas(): THREE.CanvasTexture {
   const [c, g] = canvas(ATLAS, ATLAS);
@@ -707,6 +1072,26 @@ export function glowAtlas(): THREE.CanvasTexture {
   glassBlock(g, R.glassBlock);
   starPanel(g, R.starPanel);
   vitrolite(g, R.vitrolite);
+  MAGS.forEach((m, i) => magazine(g, R.mags[i], m, 500 + i));
+  giltText(g, R.kioskSign, 'PRENSA · REVISTAS', `700 40px ${SANS}`, '#0e2418');
+  {
+    const [x0, y0, w, h] = R.phoneSign;
+    g.fillStyle = '#0e3a38';
+    g.fillRect(x0, y0, w, h);
+    g.fillStyle = '#f4ecd8';
+    g.font = `800 32px ${SANS}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('TELÉFONO', x0 + w / 2, y0 + h / 2 + 1);
+  }
+  enamelPlate(g, R.plateAv, 'AV. DE LAS LUCES');
+  enamelPlate(g, R.plateCalle, 'CALLE DEL ROCÍO');
+  BILLS.forEach((b, i) => bill(g, R.bills[i], b, 610 + i));
+  kioskBack(g, R.kioskBack);
+  clockFace(g, R.clock);
+  cafeMenu(g, R.cafeMenu);
+  doorGlass(g, R.doorGlass);
+  phoneDial(g, R.phoneDial);
   const t = tex(c);
   return t;
 }
@@ -790,5 +1175,112 @@ export function awningTexture(): THREE.CanvasTexture {
   g.fillStyle = shade;
   g.fillRect(0, 0, 512, 256);
   const t = tex(c, true);
+  return t;
+}
+
+/**
+ * Brick for the corner block, one metre square per tile: stretcher bond in thirteen courses, each brick its own
+ * shade of fired red, the mortar raked back, soot and lime bloom; with a bump map from the same layout.
+ */
+export function brickTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
+  const W = 512;
+  const H = 520;
+  const courses = 13;
+  const ch = H / courses;
+  const bw = W / 4;
+  const [c, g] = canvas(W, H);
+  const [bc, bg] = canvas(W, H);
+  const [rc, rg] = canvas(W, H);
+  const rnd = rng(4242);
+  g.fillStyle = '#6a6258';
+  g.fillRect(0, 0, W, H);
+  bg.fillStyle = '#202020';
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = '#f0f0f0';
+  rg.fillRect(0, 0, W, H);
+  const m = 5;
+  for (let k = 0; k < courses; k++) {
+    const off = k % 2 ? bw / 2 : 0;
+    for (let i = -1; i < 5; i++) {
+      const x = i * bw + off;
+      const y = k * ch;
+      const t = rnd();
+      const r = 120 + t * 50 + (rnd() < 0.08 ? -50 : 0);
+      const gg = 52 + t * 22 + rnd() * 10;
+      const b = 38 + t * 14;
+      g.fillStyle = `rgb(${r | 0},${gg | 0},${b | 0})`;
+      g.fillRect(x + m / 2, y + m / 2, bw - m, ch - m);
+      // Firing marks and pits.
+      for (let s = 0; s < 14; s++) {
+        g.fillStyle = `rgba(${rnd() < 0.5 ? '40,16,8' : '200,120,90'},${0.08 + rnd() * 0.18})`;
+        g.fillRect(x + m / 2 + rnd() * (bw - m - 6), y + m / 2 + rnd() * (ch - m - 4), 2 + rnd() * 8, 1 + rnd() * 3);
+      }
+      if (rnd() < 0.12) {
+        g.fillStyle = 'rgba(20,10,6,0.35)';
+        g.fillRect(x + m / 2, y + m / 2, bw - m, ch - m);
+      }
+      const lift = 170 + rnd() * 60;
+      bg.fillStyle = `rgb(${lift | 0},${lift | 0},${lift | 0})`;
+      bg.fillRect(x + m / 2 + 1, y + m / 2 + 1, bw - m - 2, ch - m - 2);
+      const ro = 150 + rnd() * 60;
+      rg.fillStyle = `rgb(${ro | 0},${ro | 0},${ro | 0})`;
+      rg.fillRect(x + m / 2, y + m / 2, bw - m, ch - m);
+    }
+  }
+  // Lime bloom and soot, loosely.
+  for (let i = 0; i < 40; i++) {
+    const x = rnd() * W;
+    const y = rnd() * H;
+    const rad = 20 + rnd() * 60;
+    const gr = g.createRadialGradient(x, y, 1, x, y, rad);
+    const lime = rnd() < 0.4;
+    gr.addColorStop(0, lime ? 'rgba(220,210,190,0.12)' : 'rgba(20,14,10,0.16)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  const map = tex(c, true);
+  const bump = new THREE.CanvasTexture(bc);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  const rough = new THREE.CanvasTexture(rc);
+  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
+  return { map, bump, rough };
+}
+
+/** Grime: dark streaks run down from ledges and sills by the rain. Alpha in the green channel. */
+export function grimeTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const H = 256;
+  const [c, g] = canvas(W, H);
+  const rnd = rng(1313);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  const top = g.createLinearGradient(0, 0, 0, 40);
+  top.addColorStop(0, 'rgba(255,255,255,0.75)');
+  top.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = top;
+  g.fillRect(0, 0, W, 40);
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * W;
+    const w = 1 + rnd() * 7;
+    const len = H * (0.2 + rnd() * 0.8);
+    const a = 0.15 + rnd() * 0.45;
+    const gr = g.createLinearGradient(0, 0, 0, len);
+    gr.addColorStop(0, `rgba(255,255,255,${a})`);
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(x, 0, w, len);
+  }
+  // Soft at the sides, so a decal has no hard edge.
+  const side = g.createLinearGradient(0, 0, W, 0);
+  side.addColorStop(0, 'rgba(0,0,0,1)');
+  side.addColorStop(0.15, 'rgba(0,0,0,0)');
+  side.addColorStop(0.85, 'rgba(0,0,0,0)');
+  side.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = side;
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
+  const t = new THREE.CanvasTexture(c);
   return t;
 }

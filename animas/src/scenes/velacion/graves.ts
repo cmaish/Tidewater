@@ -1,10 +1,10 @@
-import { THREE, M, boxUp } from '../../common';
+import { THREE, M, boxUp, lathe } from '../../common';
 import type { Props } from './props';
 import { WALL_T, ground, wallZ } from './terrain';
 import { plateGeometry } from './textures';
 
 /** Kinds of grave marker. */
-export type Kind = 'round' | 'gothic' | 'stonecross' | 'woodcross' | 'ironcross' | 'tomb' | 'slab';
+export type Kind = 'round' | 'gothic' | 'stonecross' | 'woodcross' | 'ironcross' | 'tomb' | 'slab' | 'obelisk' | 'urn';
 
 export interface GraveSpec {
   /** Terrace and x of the grave's head; z of the head defaults to just in front of the wall behind. */
@@ -31,6 +31,10 @@ export interface GraveSpec {
   papel?: boolean;
   /** An old, untended grave: leaning, no petals. */
   old?: boolean;
+  /** Tall church candles at the head. */
+  cirios?: number;
+  /** Pots of flowers. */
+  pots?: number;
 }
 
 export interface Grave {
@@ -42,6 +46,8 @@ export interface Grave {
   glow: THREE.Vector3;
   /** Number of flames on it. */
   flames: number;
+  /** Height of whatever the grave lays on the ground there (its mound), or the ground. */
+  surface(x: number, z: number): number;
 }
 
 /** Ground clearance along a grave: head at local z 0, foot at about 1.9; +x is the grave's left as you face it. */
@@ -162,8 +168,33 @@ export function placeGrave(p: Props, s: GraveSpec): Grave {
     headstone('round', 0.66, 0.9, 0.12);
   }
 
+  else if (head === 'obelisk') {
+    // a stepped pedestal, a die with the inscription, a tall tapering needle with a pyramid point
+    const tint = { shade: carvedTint(stoneCol) };
+    p.carved.add(boxUp(0.62, 0.12, 0.62), W(0, -0.05, 0.1), tint);
+    p.carved.add(boxUp(0.5, 0.1, 0.5), W(0, 0.07, 0.1), tint);
+    p.carved.add(boxUp(0.4, 0.42, 0.4), W(0, 0.17, 0.1), tint);
+    p.carved.add(boxUp(0.46, 0.06, 0.46), W(0, 0.59, 0.1), tint);
+    p.carved.add(new THREE.CylinderGeometry(0.1, 0.15, 1.15, 4, 1).rotateY(Math.PI / 4).translate(0, 0.575, 0), Wm(0, 0.65, 0.1), tint);
+    p.carved.add(new THREE.ConeGeometry(0.1, 0.14, 4).rotateY(Math.PI / 4).translate(0, 0.07, 0), Wm(0, 1.8, 0.1), tint);
+    // a bronze wreath on the needle's face
+    p.gold.add(new THREE.TorusGeometry(0.07, 0.012, 5, 16), Wm(0, 1.0, 0.1 + 0.115, 0, -0.04));
+    letters(0.36, 0.36, 0.38, 0.1 + 0.205, [0.1, 0.95], 0);
+  } else if (head === 'urn') {
+    // a pedestal with a draped urn on top
+    const tint = { shade: carvedTint(stoneCol) };
+    p.carved.add(boxUp(0.46, 0.1, 0.46), W(0, -0.05, 0.1), tint);
+    p.carved.add(boxUp(0.34, 0.55, 0.34), W(0, 0.05, 0.1), tint);
+    p.carved.add(boxUp(0.4, 0.06, 0.4), W(0, 0.6, 0.1), tint);
+    p.carved.add(lathe([[0, 0], [0.07, 0], [0.05, 0.04], [0.12, 0.14], [0.13, 0.22], [0.09, 0.3], [0.1, 0.32], [0.04, 0.34], [0.05, 0.38], [0, 0.39]], 14), W(0, 0.66, 0.1), tint);
+    // the drape: a cloth of stone falling over one shoulder
+    p.carved.add(new THREE.SphereGeometry(0.13, 10, 6, 0, Math.PI, 0, Math.PI * 0.6).scale(1.05, 0.9, 0.55), W(0.01, 0.94, 0.1, 0.4, 0.2, 0.3), tint);
+    letters(0.3, 0.3, 0.32, 0.1 + 0.175, [0.1, 0.95], 0);
+  }
+
   // --- The earth mound, outlined in petals, a cross of petals on it -------------------------------------------------
   const mound = head !== 'tomb' && head !== 'slab';
+  const flat = !mound;
   const mh = 0.2;
   const ma = 0.36;
   const mb = 0.86;
@@ -303,6 +334,30 @@ export function placeGrave(p: Props, s: GraveSpec): Grave {
     p.burner(q.x, q.z);
   }
   if (s.papel) p.canes(at(-0.62, footZ + 0.05), at(0.62, footZ + 0.05), 1.15, 0.1);
+  if (s.cirios) for (let i = 0; i < s.cirios; i++) {
+    const lx = (i % 2 ? 1 : -1) * (flat ? 0.38 : 0.44);
+    const lz = flat ? 0.28 + Math.floor(i / 2) * 0.5 : 0.18 + Math.floor(i / 2) * 0.55;
+    const q = at(lx, lz);
+    glowPts.push(p.cirio(q.x, q.z, flat ? topY(lx, lz) : undefined));
+    flames++;
+  }
+  if (s.pots) for (let i = 0; i < s.pots; i++) {
+    const lx = (i % 2 ? -1 : 1) * (flat ? 0.6 : 0.52);
+    const lz = 0.55 + i * 0.45;
+    const q = at(lx, lz);
+    p.pot(q.x, q.z);
+  }
+  // weeds and grass come up wherever the stone meets the earth; more on the old graves
+  {
+    const n = s.old ? 9 : 4;
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const lx = side * (flat ? 0.55 : head === 'woodcross' || head === 'ironcross' ? 0.2 : 0.38) + (r() - 0.5) * 0.08;
+      const lz = (flat ? -0.05 + r() * 2.2 : -0.08 + r() * 0.15) + (s.old ? r() * 1.5 : 0);
+      const q = at(lx, lz);
+      p.tuft(q.x, q.z, undefined, s.old ? 8 : 5, s.old ? 0.26 : 0.16, s.old ? 0.6 + r() * 0.4 : r());
+    }
+  }
 
   // --- A low iron railing round the plot --------------------------------------------------------------------------
   if (s.fence) {
@@ -352,7 +407,15 @@ export function placeGrave(p: Props, s: GraveSpec): Grave {
     for (const q of glowPts) glow.add(q);
     glow.divideScalar(glowPts.length);
   } else glow.copy(at(0, footZ)).setY(base + 0.2);
-  return { spec: s, at, yaw, glow, flames };
+  const surface = (x: number, z: number) => {
+    // world → the grave's own frame
+    const dx = x - s.x;
+    const dz = z - hz;
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    return ground(x, z) + (mound ? moundY(lx, lz) : 0);
+  };
+  return { spec: s, at, yaw, glow, flames, surface };
 }
 
 /** A small family chapel: painted walls, an arched doorway behind an iron grille, candles inside, a plaque. */
@@ -386,6 +449,8 @@ export function familyChapel(p: Props, x: number, z: number, ry: number, paint: 
   p.paint.add(boxUp(dw, h - dh, t), W(0, 0.15 + dh, d / 2 - t / 2), { color: c, uv: 1.4 });
   // arch over the door (a half ring of trim)
   p.paint.add(new THREE.TorusGeometry(dw / 2, 0.05, 6, 16, Math.PI), W(0, 0.15 + dh - 0.02, d / 2 + 0.01), { color: trim });
+  // a fanlight of coloured glass in the arch, lit by the candles inside
+  p.stained.add(roseHalf(dw / 2 - 0.05), W(0, 0.15 + dh - 0.01, d / 2 + 0.008), { color: new THREE.Color(2.4, 2.0, 1.6) });
   p.paint.add(boxUp(w + 0.12, 0.1, d + 0.12), W(0, 0.15 + h, 0), { color: trim, uv: 1.4 });
   const sh = new THREE.Shape();
   sh.moveTo(-w / 2 - 0.06, 0);
@@ -453,4 +518,36 @@ export function familyChapel(p: Props, x: number, z: number, ry: number, paint: 
   // petals from the step out
   for (let i = 0; i < 4; i++) p.petals.line(P(-0.3, 0, d / 2 + 0.4 + i * 0.03), P(0.3, 0, d / 2 + 0.45 + i * 0.03), 0.06, 40, (xx, zz) => ground(xx, zz) + 0.005);
   return { light: P(0, 1.15, 0.1), glow, door: doorStep };
+}
+
+/** The upper half of a rose window as a half disc, its uvs on the rose's half of the stained-glass batch. */
+export function roseHalf(r: number): THREE.BufferGeometry {
+  const g = new THREE.CircleGeometry(r, 18, 0, Math.PI);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
+  return g;
+}
+
+/** A whole rose window (a disc), uvs as above. */
+export function roseDisc(r: number): THREE.BufferGeometry {
+  const g = new THREE.CircleGeometry(r, 24);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
+  return g;
+}
+
+/** A pointed-arch lancet of w × h, its uvs spanning the lancet texture. */
+export function lancet(w: number, h: number): THREE.BufferGeometry {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w / 2, 0);
+  sh.lineTo(w / 2, 0);
+  sh.lineTo(w / 2, h * 0.68);
+  sh.quadraticCurveTo(w / 2, h * 0.94, 0, h);
+  sh.quadraticCurveTo(-w / 2, h * 0.94, -w / 2, h * 0.68);
+  sh.lineTo(-w / 2, 0);
+  const g = new THREE.ShapeGeometry(sh, 10);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h);
+  return g;
 }

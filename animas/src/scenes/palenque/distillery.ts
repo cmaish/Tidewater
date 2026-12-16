@@ -133,7 +133,17 @@ export function buildDistillery(kit: Kit, rig: Rig, flames: Flames): Distillery 
       const i1 = Math.min(120, i0 + 9 + Math.floor(r() * 18));
       const g = band(top.slice(i0, i1 + 1), bot.slice(i0, i1 + 1), 1.15, r() * 10);
       const age = r();
-      thatch.add(g, null, { color: new THREE.Color().setHSL(0.085 + age * 0.04, 0.12 + age * 0.1, 0.64 + r() * 0.2 - age * 0.06) });
+      thatch.add(g, null, {
+        color: new THREE.Color().setHSL(0.085 + age * 0.04, 0.12 + age * 0.1, 0.64 + r() * 0.2 - age * 0.06),
+        // weathering: the lowest courses greyed by sun and rain, soot breathing out along the ridge over the fires
+        shade: (p, _n, c) => {
+          const low = Math.max(0, 1 - (p.y - EAVE) / 1.2);
+          const n = noise2(p.x * 0.9, p.z * 0.9 + p.y, 19);
+          c.lerp(new THREE.Color(0.52, 0.5, 0.47), low * 0.35 * (0.5 + n));
+          const soot = Math.max(0, (p.y - (RIDGE - 1.1)) / 1.1) * Math.max(0, 1 - Math.abs(p.x - 0.6) / 3.2);
+          c.multiplyScalar(1 - soot * 0.45 * (0.6 + n * 0.8));
+        },
+      });
       i0 = i1;
     }
   }
@@ -298,6 +308,21 @@ export function buildDistillery(kit: Kit, rig: Rig, flames: Flames): Distillery 
   jug(kit, new THREE.Vector3(outlet.x, FY, outlet.z + 0.06), 0.33, 0x8a4a2e, r);
   // a hose from a bucket keeps the barrel cold
   kit.matte.add(tubeAlong([new THREE.Vector3(CONDENSER.x + 0.3, FY + 1.27, CONDENSER.z - 0.1), new THREE.Vector3(CONDENSER.x + 0.6, FY + 1.0, CONDENSER.z - 0.45), new THREE.Vector3(CONDENSER.x + 0.75, FY + 0.35, CONDENSER.z - 0.5)], 0.02, 5), null, { color: 0x2a2a28 });
+
+  // a spare coil hung on the front post, green with patina where the water stood in it
+  {
+    const pts: THREE.Vector3[] = [];
+    const cx = 3.0;
+    const cy = FY + 1.15;
+    const czc = -3.6 + 0.25;
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2 * 5;
+      pts.push(new THREE.Vector3(cx + Math.cos(a) * 0.17, cy + (i / 64) * 0.42, czc + Math.sin(a) * 0.17));
+    }
+    pts.push(new THREE.Vector3(cx + 0.17, cy + 0.6, czc + 0.05));
+    kit.copper.add(tubeAlong(pts, 0.016, 6), null, { color: 0xc07448 });
+    kit.iron.add(rod(new THREE.Vector3(cx, cy + 0.5, -3.5), new THREE.Vector3(cx, cy + 0.52, czc), 0.008, 0.008, 4), null, { color: 0x2a2624 });
+  }
 
   // the drip of new spirit from the condenser's outlet
   const dropMat = new THREE.MeshStandardMaterial({ color: 0xffe8b0, roughness: 0.05, metalness: 0, emissive: 0x402810, emissiveIntensity: 0.5 });

@@ -38,6 +38,33 @@ export function swaying(m: THREE.MeshStandardMaterial, shared: SharedUniforms, a
   return m;
 }
 
+/** As swaying, for instanced plants: each sways by its own height above its base, in its own phase. */
+export function swayingInstanced(m: THREE.MeshStandardMaterial, shared: SharedUniforms, amp: number, base: number, span: number, key: string): THREE.MeshStandardMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  {
+#ifdef USE_INSTANCING
+    vec4 io = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+#else
+    vec4 io = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+#endif
+    float h = clamp((transformed.y - ${base.toFixed(3)}) / ${span.toFixed(3)}, 0.0, 1.0);
+    float ph = io.x * 0.9 + io.z * 0.6;
+    float gust = 0.6 + 0.4 * sin(uTime * 0.21 + io.x * 0.15);
+    vec2 sway = vec2(sin(uTime * 0.9 + ph) + 0.35 * sin(uTime * 2.3 + ph * 3.0), cos(uTime * 0.67 + ph * 1.3) * 0.6);
+    transformed.xz += sway * ${amp.toFixed(4)} * h * h * gust;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => `canal-isway-${key}`;
+  return m;
+}
+
 /** Is (x, z) in a tilled bed? Returns the bed's furrow phase or -1. */
 function inField(x: number, z: number): boolean {
   const north = x > 2.3 && x < HALF - 0.4 && z > -HALF + 0.5 && z < edgeN(x) - 0.95;
@@ -46,10 +73,43 @@ function inField(x: number, z: number): boolean {
   return north || southW || southE;
 }
 
-/** Ground with furrows in the beds. */
+/** What grows where: the beds are split into plots of flowers, dry maize, kitchen vegetables and squash, with
+ *  trodden paths between them. */
+type Plot = 'flowers' | 'maize' | 'veg' | 'squash' | 'path';
+const PATHS: [number, number, boolean][] = [
+  // x0, x1, south island?
+  [-2.45, -1.95, true],
+  [0.9, 1.35, true],
+  [6.0, 6.4, true],
+  [4.15, 4.55, false],
+];
+function plotAt(x: number, z: number): Plot {
+  const south = z > 0;
+  for (const [a, b, s] of PATHS) if (s === south && x > a && x < b) return 'path';
+  if (south) {
+    if (x < BRIDGE_X) return 'maize';
+    if (x < -2.45) return 'maize';
+    if (x < 0.9) return 'veg';
+    return 'flowers';
+  }
+  return x < 4.15 ? 'squash' : 'flowers';
+}
+/** How much (x, z) lies on one of the field paths (0 … 1, soft at the edges). */
+function onPath(x: number, z: number): number {
+  if (!inField(x, z)) return 0;
+  const south = z > 0;
+  let k = 0;
+  for (const [a, b, s] of PATHS) if (s === south) k = Math.max(k, smooth(a - 0.12, a + 0.08, x) * smooth(b + 0.12, b - 0.08, x));
+  return k;
+}
+
+/** Ground with furrows in the beds (none on the paths, which are trodden a little lower). */
 export function groundAt(x: number, z: number): number {
   let y = ground(x, z);
-  if (inField(x, z)) y += Math.cos((z / 0.6) * Math.PI * 2) * 0.03 - 0.02;
+  if (inField(x, z)) {
+    const pk = onPath(x, z);
+    y += (Math.cos((z / 0.6) * Math.PI * 2) * 0.03 - 0.02) * (1 - pk) - pk * 0.035;
+  }
   return y;
 }
 
@@ -94,7 +154,7 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
         const n = fbm2(x * 0.9, z * 0.9, 3, 31);
         c.multiplyScalar(0.85 + n * 0.5);
         const pathK = Math.exp(-Math.pow((x - BRIDGE_X) / 0.5, 2)) * smooth(edgeS(x) + 0.2, edgeS(x) + 0.8, z) + Math.exp(-Math.pow((x - (HOUSE.x + 0.2)) / 0.42, 2)) * smooth(LANDING.zLand + 0.1, LANDING.zLand - 0.3, z) * smooth(HOUSE.z + HOUSE.d / 2 + 1.0, HOUSE.z + HOUSE.d / 2 + 1.6, z);
-        c.lerp(pathC, clamp(pathK, 0, 1) * 0.7);
+        c.lerp(pathC, clamp(pathK + onPath(x, z) * 0.85, 0, 1) * 0.7);
         c.lerp(wet, smooth(-0.5, -0.05, d));
         c.lerp(mud, smooth(0.02, 0.3, d));
         col[k] = c.r;
@@ -122,7 +182,19 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
       uv[k * 2 + 1] = pos[k * 3 + 2] * 0.9;
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const m = new THREE.Mesh(g, mats.surface('soil', 0xffffff, { roughness: 0.95, normalScale: 1.2 }));
+    // Soil, wet and glossy where it runs down into the water: lower roughness and a darker tone near the waterline.
+    const soil = mats.surface('soil', 0xffffff, { roughness: 0.95, normalScale: 1.2 }).clone();
+    soil.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vWetY;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWetY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vWetY;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  float wetK = 1.0 - smoothstep(0.02, 0.26, vWetY);\n  diffuseColor.rgb *= 1.0 - 0.3 * wetK;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.22, wetK * 0.9);');
+    };
+    soil.customProgramCacheKey = () => 'canal-wet-soil';
+    const m = new THREE.Mesh(g, soil);
     m.receiveShadow = true;
     m.castShadow = false;
     group.add(m);
@@ -277,14 +349,6 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
     group.add(lm);
     pickables.push(lm);
   }
-  for (const [b, m] of [
-    [trunks, trunkMat],
-    [timber, mats.surface('planks', 0xffffff, { roughness: 0.9 })],
-  ] as const) {
-    const mesh = b.mesh(m, true, true);
-    group.add(mesh);
-    pickables.push(mesh);
-  }
 
   // --- Reeds at the water's edge, in clumps, some with brown seed heads. --------------------------------------
   {
@@ -333,6 +397,7 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
         const xx = x + (r() - 0.5) * 0.06;
         const zz = z + (r() - 0.5) * 0.06;
         if (!inField(xx, zz)) continue;
+        if (plotAt(xx, zz) !== 'flowers') continue;
         if (r() < 0.06) continue;
         const north = zz < 0;
         plants.push({ x: xx, y: groundAt(xx, zz), z: zz, kind: rowKind(row, north), s: 0.8 + r() * 0.45 });
@@ -439,6 +504,190 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
     inst(cloud, cloudMat, clouds, clouds.map(() => new THREE.Color().setHSL(0.95, 0.25, 0.6 + r() * 0.08)));
   }
 
+  // --- The kitchen plots: dry maize left standing for the season, cabbages and chillies, squash sprawling. ------
+  {
+    const rr = rng(4242);
+    const maizeAt: THREE.Matrix4[] = [];
+    const cabbageAt: THREE.Matrix4[] = [];
+    const cabbageCol: THREE.Color[] = [];
+    const chiliAt: THREE.Matrix4[] = [];
+    const podAt: THREE.Matrix4[] = [];
+    const podCol: THREE.Color[] = [];
+    const squashLeafAt: THREE.Matrix4[] = [];
+    const leafCol: THREE.Color[] = [];
+    const pumpkinAt: THREE.Matrix4[] = [];
+    const pumpkinCol: THREE.Color[] = [];
+    for (let row = -16; row <= 16; row++) {
+      const z = row * 0.6;
+      for (let x = -HALF + 0.4; x < HALF - 0.4; x += 0.1) {
+        if (!inField(x, z)) continue;
+        const kind = plotAt(x, z);
+        const xx = x + (rr() - 0.5) * 0.05;
+        const zz = z + (rr() - 0.5) * 0.06;
+        const y = groundAt(xx, zz);
+        if (kind === 'maize') {
+          if (Math.round(x * 10) % 3 !== 0 || rr() < 0.08) continue;
+          const s = 0.85 + rr() * 0.35;
+          maizeAt.push(M(xx, y - 0.02, zz, rr() * 6, (rr() - 0.5) * 0.08, (rr() - 0.5) * 0.08, s, s * (0.9 + rr() * 0.25), s));
+        } else if (kind === 'veg') {
+          if (row % 2 === 0) {
+            if (Math.round(x * 10) % 3 !== 0) continue;
+            const s = 0.8 + rr() * 0.4;
+            cabbageAt.push(M(xx, y - 0.01, zz, rr() * 6, 0, 0, s));
+            cabbageCol.push(rr() < 0.25 ? new THREE.Color().setHSL(0.8 + rr() * 0.05, 0.25, 0.25) : new THREE.Color().setHSL(0.33 + rr() * 0.06, 0.25, 0.3 + rr() * 0.08));
+          } else {
+            if (Math.round(x * 10) % 2 !== 0 || rr() < 0.1) continue;
+            const s = 0.7 + rr() * 0.3;
+            chiliAt.push(M(xx, y - 0.02, zz, rr() * 6, 0, 0, s, s * 1.2, s));
+            for (let k = 0; k < 5; k++) {
+              const a = rr() * Math.PI * 2;
+              podAt.push(M(xx + Math.cos(a) * 0.06 * s, y + (0.07 + rr() * 0.08) * s, zz + Math.sin(a) * 0.06 * s, a, 0.3 + rr() * 0.6, 0, s));
+              const ripe = rr();
+              podCol.push(new THREE.Color().setHSL(ripe < 0.6 ? 0.0 + rr() * 0.02 : ripe < 0.8 ? 0.07 : 0.28, 0.85, ripe < 0.8 ? 0.38 : 0.28));
+            }
+          }
+        } else if (kind === 'squash') {
+          if (Math.round(x * 10) % 2 !== 0 || rr() < 0.3) continue;
+          for (let k = 0; k < 2; k++) {
+            const a = rr() * Math.PI * 2;
+            squashLeafAt.push(M(xx + (rr() - 0.5) * 0.2, y + 0.02 + rr() * 0.08, zz + (rr() - 0.5) * 0.25, a, -0.25 - rr() * 0.4, (rr() - 0.5) * 0.3, 0.8 + rr() * 0.5));
+            leafCol.push(new THREE.Color().setHSL(0.24 + rr() * 0.05, 0.4, 0.16 + rr() * 0.07));
+          }
+          if (rr() < 0.22) {
+            const s = 0.7 + rr() * 0.7;
+            pumpkinAt.push(M(xx, y + 0.06 * s, zz + 0.1, rr() * 6, (rr() - 0.5) * 0.3, 0, s, s * 0.8, s));
+            pumpkinCol.push(rr() < 0.75 ? new THREE.Color().setHSL(0.065 + rr() * 0.02, 0.9, 0.4) : new THREE.Color().setHSL(0.2, 0.35, 0.3));
+          }
+        }
+      }
+    }
+    // Maize, standing dry after the harvest: a pale stalk, ribbon leaves arching and drooping, a tassel, an ear.
+    const maize = new Batch();
+    {
+      const H = 1.45;
+      maize.add(new THREE.CylinderGeometry(0.01, 0.017, H, 5).translate(0, H / 2, 0), null, { color: 0xb8a272 });
+      const ribbon = (len: number, w: number, droop: number) => {
+        const g = new THREE.PlaneGeometry(1, 1, 1, 6);
+        const p = g.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i++) {
+          const t = p.getY(i) + 0.5;
+          const across = p.getX(i) * w * (1 - t * 0.8);
+          const x = t * len;
+          const y = t * len * 0.7 - t * t * len * droop;
+          p.setXYZ(i, x, y, across);
+        }
+        g.computeVertexNormals();
+        return g;
+      };
+      for (let k = 0; k < 7; k++) {
+        const h = 0.25 + k * 0.15;
+        const len = 0.5 - k * 0.03;
+        maize.add(ribbon(len, 0.05, 1.1 + (k % 3) * 0.2), M(0, h, 0, k * 2.4, 0, -0.1), { color: k % 3 === 0 ? 0x9a8a58 : k % 3 === 1 ? 0xc8b47c : 0xa89a64 });
+      }
+      for (let k = 0; k < 5; k++) maize.add(new THREE.ConeGeometry(0.006, 0.2, 3).translate(0, 0.1, 0), M(0, H - 0.02, 0, k * 1.26, 0.35, 0), { color: 0xc8a860 });
+      maize.add(new THREE.CylinderGeometry(0.025, 0.02, 0.18, 6).translate(0, 0.09, 0), M(0.03, 0.72, 0, 0, 0, -0.45), { color: 0xd8c48a });
+      maize.add(new THREE.ConeGeometry(0.02, 0.06, 5).translate(0, 0.03, 0), M(0.1, 0.86, 0, 0, 0, -0.45), { color: 0x8a5a2a });
+    }
+    const mg = maize.mesh(new THREE.MeshBasicMaterial()).geometry;
+    const maizeMat = swayingInstanced(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), shared, 0.05, 0.3, 1.3, 'maize');
+    makeTranslucent(maizeMat, 0.04);
+    // Cabbages: a firm head in cupped outer leaves.
+    const cab = new Batch();
+    cab.add(new THREE.IcosahedronGeometry(0.075, 1).scale(1, 0.85, 1).translate(0, 0.07, 0), null, { color: 0xc8dcb0 });
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      cab.add(new THREE.SphereGeometry(0.09, 6, 3, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(1, 0.55, 0.7), M(Math.cos(a) * 0.07, 0.03, Math.sin(a) * 0.07, -a, 0, 0.9), { color: 0xa0b890 });
+    }
+    const cg = cab.mesh(new THREE.MeshBasicMaterial()).geometry;
+    const pod = new THREE.CylinderGeometry(0.008, 0.002, 0.07, 5).translate(0, -0.035, 0);
+    const sq = new THREE.CircleGeometry(0.13, 9).rotateX(-Math.PI / 2);
+    {
+      const p = sq.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getZ(i), p.getX(i));
+        const k = 1 + 0.18 * Math.cos(a * 5);
+        p.setXYZ(i, p.getX(i) * k, Math.hypot(p.getX(i), p.getZ(i)) * 0.25, p.getZ(i) * k);
+      }
+      sq.computeVertexNormals();
+    }
+    const pump = new THREE.SphereGeometry(0.13, 16, 10);
+    {
+      const p = pump.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getZ(i), p.getX(i));
+        const k = 1 + 0.07 * Math.cos(a * 10);
+        p.setXYZ(i, p.getX(i) * k, p.getY(i) * (p.getY(i) > 0 ? 0.85 : 1) * k, p.getZ(i) * k);
+      }
+      pump.computeVertexNormals();
+    }
+    const inst2 = (g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Matrix4[], cols: THREE.Color[] | null, cast: boolean) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(g, m, list.length);
+      list.forEach((mm, i) => {
+        mesh.setMatrixAt(i, mm);
+        if (cols) mesh.setColorAt(i, cols[i]);
+      });
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      noMirror.push(mesh);
+    };
+    inst2(mg, maizeMat, maizeAt, null, true);
+    inst2(cg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), cabbageAt, cabbageCol, false);
+    {
+      const bush = new THREE.IcosahedronGeometry(0.1, 0);
+      const p = bush.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) p.setY(i, Math.max(p.getY(i) * 0.8, -0.02) + 0.08);
+      bush.computeVertexNormals();
+      inst2(bush, new THREE.MeshStandardMaterial({ color: 0x2e4a22, roughness: 0.8 }), chiliAt, null, false);
+    }
+    inst2(pod, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }), podAt, podCol, false);
+    inst2(sq, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide }), squashLeafAt, leafCol, false);
+    inst2(pump, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), pumpkinAt, pumpkinCol, true);
+
+    // Low fences of split stakes and withies along the plots' paths, and a scarecrow in the maize.
+    const fence = (x: number, z0: number, z1: number) => {
+      const top: THREE.Vector3[] = [];
+      const mid: THREE.Vector3[] = [];
+      for (let z = z0; z <= z1 + 1e-6; z += 0.42) {
+        const y = groundAt(x, z);
+        timber.add(new THREE.CylinderGeometry(0.018, 0.022, 0.5, 5).translate(0, 0.25, 0), M(x + (rr() - 0.5) * 0.03, y - 0.06, z, 0, (rr() - 0.5) * 0.1, (rr() - 0.5) * 0.1), { color: rr() < 0.5 ? 0x7a6a4e : 0x8a7a5a });
+        top.push(new THREE.Vector3(x, y + 0.36, z));
+        mid.push(new THREE.Vector3(x, y + 0.18, z));
+      }
+      timber.add(tubeAlong(top, 0.012, 4), null, { color: 0x6a5a3e });
+      timber.add(tubeAlong(mid, 0.012, 4), null, { color: 0x6a5a3e });
+    };
+    for (const [a, b, south] of PATHS) {
+      const x = south ? a + 0.02 : b - 0.02;
+      const z0 = south ? edgeS(x) + 1.0 : -HALF + 0.55;
+      const z1 = south ? HALF - 0.55 : edgeN(x) - 1.0;
+      if (x > -2.5 && x < -1.9) fence(x, z0, z1);
+      if (x > 4.1 && x < 4.6) fence(x, z0, z1);
+    }
+    {
+      const sc = new Batch();
+      const x = -4.0;
+      const z = 6.6;
+      const y = groundAt(x, z);
+      sc.add(new THREE.CylinderGeometry(0.025, 0.03, 1.9, 6).translate(0, 0.95, 0), M(x, y - 0.1, z), { color: 0x7a6a4e });
+      sc.add(new THREE.CylinderGeometry(0.02, 0.02, 1.0, 6).rotateZ(Math.PI / 2), M(x, y + 1.38, z, 0.4), { color: 0x7a6a4e });
+      // an old coat on the crossbar, sleeves hanging, a rope belt
+      sc.add(new THREE.CylinderGeometry(0.16, 0.2, 0.62, 10), M(x, y + 1.12, z, 0.4), { color: 0x4a5a7a });
+      for (const s of [-1, 1]) sc.add(new THREE.CylinderGeometry(0.055, 0.07, 0.42, 8).rotateZ((s * Math.PI) / 2.3), M(x + Math.cos(0.4) * s * 0.33, y + 1.33, z - Math.sin(0.4) * s * 0.33, 0.4), { color: 0x445472 });
+      for (const s of [-1, 1]) sc.add(new THREE.ConeGeometry(0.05, 0.12, 6), M(x + Math.cos(0.4) * s * 0.56, y + 1.27, z - Math.sin(0.4) * s * 0.56, 0, 0, s * 0.5), { color: 0xd8b860 });
+      sc.add(new THREE.TorusGeometry(0.18, 0.012, 4, 14).rotateX(Math.PI / 2), M(x, y + 0.95, z), { color: 0xa08a5a });
+      // a gourd head painted white with dark sockets, under a straw hat
+      sc.add(new THREE.SphereGeometry(0.12, 12, 10).scale(0.9, 1.05, 0.95), M(x, y + 1.6, z), { color: 0xece4d0 });
+      for (const s of [-1, 1]) sc.add(new THREE.SphereGeometry(0.03, 8, 6), M(x + Math.cos(0.4 + Math.PI / 2) * 0.1 + Math.cos(0.4) * s * 0.045, y + 1.63, z - Math.sin(0.4 + Math.PI / 2) * 0.1 - Math.sin(0.4) * s * 0.045), { color: 0x1a1414 });
+      sc.add(new THREE.CylinderGeometry(0.3, 0.3, 0.015, 16), M(x, y + 1.7, z, 0, 0.1, 0.06), { color: 0xc8b078 });
+      sc.add(new THREE.CylinderGeometry(0.09, 0.12, 0.13, 12), M(x, y + 1.76, z, 0, 0.1, 0.06), { color: 0xc8b078 });
+      const m = sc.mesh(mats.plain(0xffffff, 0.85), true, true);
+      group.add(m);
+      noMirror.push(m);
+    }
+  }
+
   // --- Grass tufts on the verges. ---------------------------------------------------------------------------------
   {
     const tuft = new Batch();
@@ -467,6 +716,16 @@ export function buildBanks(mats: Materials, shared: SharedUniforms): Banks {
     mesh.receiveShadow = true;
     group.add(mesh);
     noMirror.push(mesh);
+  }
+
+  // The trunks and all the staked timber (banks, fences), built last so the fences above are in it.
+  for (const [b, m] of [
+    [trunks, trunkMat],
+    [timber, mats.surface('planks', 0xffffff, { roughness: 0.9 })],
+  ] as const) {
+    const mesh = b.mesh(m, true, true);
+    group.add(mesh);
+    pickables.push(mesh);
   }
 
   return { group, pickables, willows, noMirror };

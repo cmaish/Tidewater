@@ -4,7 +4,9 @@ import { makeDog, makeDonkey, makeHen } from './animals';
 import { EAVE, HEARTH, LANTERN, RIDGE, STILLS, buildDistillery } from './distillery';
 import { buildKit, makeKit } from './kit';
 import { buildPeople } from './people';
-import { CACTI, buildAgaves, buildCacti, buildGrass, buildMesquite, buildWall } from './plants';
+import { CACTI, buildAgaves, buildCacti, buildGrass, buildMesquite, buildPebbles, buildSeedGrass, buildWall } from './plants';
+import { buildProps } from './props';
+import { buildBirds, makeCat } from './life';
 import { FLOOR, SITE, buildTerrain, h } from './terrain';
 import { MILL, buildYard } from './yard';
 
@@ -85,7 +87,11 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(distillery.group, ...distillery.lights);
   pickables.push(...distillery.pickables);
 
-  const yard = buildYard(kit, mats, rig);
+  const props = buildProps(kit, rig, flames);
+  scene.add(props.group);
+  pickables.push(...props.pickables);
+
+  const yard = buildYard(kit, mats, rig, props.pinas);
   scene.add(yard.group);
   pickables.push(...yard.pickables);
 
@@ -101,35 +107,51 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   pickables.push(leaves);
   const grass = buildGrass();
   scene.add(grass);
+  scene.add(buildSeedGrass());
+  scene.add(buildPebbles());
 
   // --- Everyone, and the animals.
-  const people = buildPeople();
+  const people = buildPeople(props.cart);
   scene.add(people.folk.group);
   pickables.push(...people.folk.pickables);
 
   const animalMat = mats.plain(0xffffff, 0.82);
   const donkey = makeDonkey(animalMat);
-  donkey.root.scale.setScalar(1.08);
+  donkey.root.scale.setScalar(1.04);
   scene.add(donkey.root);
   pickables.push(donkey.root);
   const dog = makeDog(animalMat);
-  dog.root.position.set(-0.3, h(-0.3, -1.75), -1.75);
-  dog.root.rotation.y = 0.7;
+  dog.root.position.set(-0.15, h(-0.15, -2.4), -2.4);
+  dog.root.rotation.y = 0.95;
   scene.add(dog.root);
+  // the cat asleep on the barrel by the shed's east end
+  const cat = makeCat(animalMat);
+  cat.root.position.set(5.75, FLOOR + 0.785, -4.05);
+  cat.root.rotation.y = 2.2;
+  scene.add(cat.root);
+  const birds = buildBirds();
+  scene.add(birds.mesh);
   const S = SITE.shed;
   const avoid = (x: number, z: number) =>
     Math.hypot(x - SITE.pit.x, z - SITE.pit.z) < 2.15 ||
-    Math.hypot(x - SITE.mill.x, z - SITE.mill.z) < 3.45 ||
+    Math.hypot(x - SITE.mill.x, z - SITE.mill.z) < 3.4 ||
+    Math.hypot(x - SITE.cart.x, (z - SITE.cart.z) * 0.7) < 1.7 ||
+    Math.hypot(x + 2.85, z - 2.05) < 1.0 ||
+    Math.hypot(x - 3.25, z + 2.3) < 0.85 ||
+    Math.hypot(x - 0.55, z + 0.95) < 0.85 ||
+    Math.hypot(x + 2.25, z + 0.35) < 0.8 ||
     Math.hypot(x - SITE.heap.x, z - SITE.heap.z) < 1.45 ||
     (x > S.x0 - 0.2 && x < S.x1 + 0.2 && z > S.z0 - 0.2 && z < S.z1 + 0.2) ||
     Math.abs(x) > 9.4 ||
     Math.abs(z) > 8.7;
   const hens = [
-    [3.4, -1.3, 0x8a3a1a],
-    [1.2, -1.7, 0xe8e2d4],
+    [2.4, -0.9, 0x8a3a1a],
+    [1.2, -1.9, 0xe8e2d4],
     [0.9, 4.6, 0x22201e],
-    [3.9, 7.0, 0xc8945a],
-    [-2.3, -1.2, 0x9a948a],
+    [3.6, 6.9, 0xc8945a],
+    [-1.9, 1.0, 0x9a948a],
+    [4.6, 4.2, 0x5a2a18],
+    [2.3, 7.6, 0xe8e2d4],
   ].map(([x, z, c], i) => {
     const hen = makeHen(animalMat, c, new THREE.Vector3(x, 0, z), h, 31 + i * 17, avoid);
     scene.add(hen.root);
@@ -170,6 +192,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const fireFl = (s: number) => (t: number) => 0.8 + 0.12 * Math.sin(t * 7.3 + s) + 0.08 * Math.sin(t * 13.1 + s * 2);
   STILLS.forEach((s, i) => halos.add(new THREE.Vector3(s.x, FLOOR + 0.25, HEARTH.z1 + 0.25), [1.0, 0.45, 0.15], 0.3, 1.1, fireFl(i * 3)));
   halos.add(LANTERN.clone(), [1.0, 0.62, 0.3], 0.35, 1.0, (t) => 0.95 + 0.04 * Math.sin(t * 11));
+  props.lanterns.forEach((p, i) => halos.add(p.clone(), [1.0, 0.62, 0.3], 0.3, 0.9, (t) => 0.94 + 0.04 * Math.sin(t * (10 + i * 1.7))));
   halos.add(yard.vents[0].clone().add(new THREE.Vector3(0, 0.15, 0)), [1.0, 0.4, 0.12], 0.22, 1.5, fireFl(7));
   scene.add(halos.mesh);
 
@@ -194,6 +217,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
         },
       },
       distillery,
+      props,
       {
         update: (t, dt) => {
           yard.update(t, dt);
@@ -206,6 +230,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
           donkey.step(dt, 0.15 * MILL.path);
           people.update(t, dt, th);
           dog.update(t, dt);
+          cat.update(t, dt);
+          birds.update(t, dt);
           for (const hen of hens) hen.update(t, dt);
         },
       },
@@ -213,11 +239,11 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       halos,
     ],
     pickables,
-    view: { target: new THREE.Vector3(1.4, 1.9, 0.6), azimuth: 0.62, polar: 1.02, distance: 44, maxPolar: 1.42 },
+    view: { target: new THREE.Vector3(2.2, 2.1, 0.0), azimuth: 0.5, polar: 0.92, distance: 46, maxPolar: 1.42 },
     look: {
-      exposure: 0.88,
+      exposure: 0.95,
       bloom: 0.075,
-      vignette: 0.36,
+      vignette: 0.32,
       shadowTint: [0.84, 0.9, 1.16],
       shadowAmount: 0.5,
       highlightTint: [1.1, 0.98, 0.84],

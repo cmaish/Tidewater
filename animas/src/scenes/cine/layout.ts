@@ -28,6 +28,13 @@ export const CINE_MID = -4.1;
 export const MARQUEE = { x0: -8.1, x1: -0.1, z0: FACADE_Z, z1: -0.85, y0: WALK_Y + 3.0, y1: WALK_Y + 4.35 };
 /** The café's awning. */
 export const AWNING = { x0: 2.0, x1: 6.6, z1: -2.1, y: WALK_Y + 2.75 };
+/** The café's room behind its windows (inside faces of its walls, floor to ceiling). */
+export const CAFE_ROOM = { x0: CAFE_X0 + 0.14, x1: CORNER_X - 0.14, z0: FACADE_Z - 2.6, z1: FACADE_Z, y0: WALK_Y, y1: WALK_Y + 2.3 };
+/** The newspaper kiosk on the front pavement (its centre; the hatch faces +z), and the telephone box. */
+export const KIOSK = new THREE.Vector3(-4.3, WALK_Y, 8.45);
+export const PHONE = new THREE.Vector3(-7.6, WALK_Y, 9.4);
+/** The café's back door on the side street, with crates and a rain barrel. */
+export const BACK_DOOR = new THREE.Vector3(CORNER_X, WALK_Y, -7.15);
 
 /** Is (x, z) on the roadway (setts), as opposed to pavement? */
 export function onRoad(x: number, z: number): boolean {
@@ -48,7 +55,10 @@ export const LAMP = {
   marquee: new THREE.Vector3(CINE_MID, MARQUEE.y0 + 0.75, -0.2),
   soffit: new THREE.Vector3(CINE_MID, MARQUEE.y0 - 0.05, -2.2),
   blade: new THREE.Vector3(CINE_MID, WALK_Y + 8.8, -2.3),
-  cafe: new THREE.Vector3(4.3, WALK_Y + 1.9, -2.6),
+  cafe: new THREE.Vector3(4.4, WALK_Y + 1.95, FACADE_Z - 1.25),
+  kiosk: new THREE.Vector3(-4.3, WALK_Y + 2.12, 9.12),
+  phone: new THREE.Vector3(-7.6, WALK_Y + 2.12, 9.4),
+  door: new THREE.Vector3(CORNER_X + 0.2, WALK_Y + 2.55, -7.15),
   cup: new THREE.Vector3(CORNER_X + 0.55, WALK_Y + 3.9, -3.0),
   lobby: new THREE.Vector3(CINE_MID, WALK_Y + 2.4, -5.2),
 };

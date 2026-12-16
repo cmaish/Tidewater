@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { makeFigure, type Figure, type Style } from '../world/people';
+import { hangOn, makeFigure, type Figure, type Style } from '../world/people';
+import { FigureMaterial } from './figure/material';
 
 /** A scene's townsfolk: one shared material, placing figures, hanging props on their bones, their animations. */
 export interface Townsfolk {
   group: THREE.Group;
   pickables: THREE.Object3D[];
-  /** The figures' shared vertex-coloured material. */
+  /** The figures' shared material (colour, roughness and the rest come from each vertex). */
   mat: THREE.MeshStandardMaterial;
   /** Make a figure, stand it at (x, y, z) turned by ry (0 faces +z), and add it. */
   figure(style: Style, x: number, y: number, z: number, ry: number): Figure;
-  /** Hang a prop on a bone (it moves with it and casts shadows). */
+  /** Hang a prop on a bone (it moves with it and casts shadows); a hand closes round what it holds. */
   attach(bone: THREE.Bone, obj: THREE.Object3D): void;
   /** A per-frame pose or movement. */
   animate(fn: (t: number, dt: number) => void): void;
@@ -19,7 +20,7 @@ export interface Townsfolk {
 export function townsfolk(): Townsfolk {
   const group = new THREE.Group();
   const pickables: THREE.Object3D[] = [];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
+  const mat = new FigureMaterial();
   const anims: ((t: number, dt: number) => void)[] = [];
   return {
     group,
@@ -34,10 +35,7 @@ export function townsfolk(): Townsfolk {
       return f;
     },
     attach(bone, obj) {
-      bone.add(obj);
-      obj.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = true;
-      });
+      hangOn(bone, obj);
     },
     animate(fn) {
       anims.push(fn);

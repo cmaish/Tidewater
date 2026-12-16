@@ -1,5 +1,6 @@
 import { THREE, Batch, Flames, M, Halos, rng, type Materials, type SharedUniforms } from '../../common';
 import { BRIDGE_X, HALF, LANDING, WY, edgeN, edgeS } from './layout';
+import { swell } from './life';
 
 /**
  * What floats and flits: candles in clay dishes set adrift for the night, marigold petals turning slowly on the
@@ -94,8 +95,8 @@ export function buildFloaters(mats: Materials, shared: SharedUniforms, flames: F
   }
 
   // --- Fireflies: little green-gold sparks blinking over the gardens and under the willows. --------------------
-  const flies = new Halos(shared, 26);
-  const fly = Array.from({ length: 26 }, () => {
+  const flies = new Halos(shared, 40);
+  const fly = Array.from({ length: 40 }, () => {
     const north = r() < 0.5;
     const x = -HALF + 1 + r() * (HALF * 2 - 2);
     const z = north ? edgeN(x) - 0.5 - r() * 3.5 : edgeS(x) + 0.5 + r() * 3.5;
@@ -114,7 +115,7 @@ export function buildFloaters(mats: Materials, shared: SharedUniforms, flames: F
     update(t) {
       candles.forEach((c, i) => {
         p.copy(c.p);
-        p.y += Math.sin(t * 1.1 + c.k) * 0.005;
+        p.y += swell(p.x, p.z, t) + Math.sin(t * 1.1 + c.k) * 0.004;
         e.set(Math.sin(t * 0.9 + c.k) * 0.06, c.k, Math.cos(t * 0.7 + c.k) * 0.06);
         q.setFromEuler(e);
         m4.compose(p, q, one);
@@ -125,7 +126,8 @@ export function buildFloaters(mats: Materials, shared: SharedUniforms, flames: F
       wax.instanceMatrix.needsUpdate = true;
       petals.forEach((pt, i) => {
         const a = pt.a + t * pt.w;
-        p.set(pt.home.x + Math.cos(a) * pt.rad * 1.6, WY + 0.004 + Math.sin(t * 1.3 + i) * 0.003, pt.home.z + Math.sin(a) * pt.rad);
+        p.set(pt.home.x + Math.cos(a) * pt.rad * 1.6, 0, pt.home.z + Math.sin(a) * pt.rad);
+        p.y = WY + 0.006 + swell(p.x, p.z, t) + Math.sin(t * 1.3 + i) * 0.002;
         e.set(Math.sin(t + i) * 0.1, pt.spin + t * pt.w * 2, 0);
         q.setFromEuler(e);
         m4.compose(p, q, one);
@@ -136,7 +138,7 @@ export function buildFloaters(mats: Materials, shared: SharedUniforms, flames: F
         const tt = t * 0.35 * f.sp + f.ph;
         p.set(f.c.x + Math.sin(tt) * f.rad + Math.sin(tt * 2.3) * 0.15, f.c.y + Math.sin(tt * 1.7) * 0.25, f.c.z + Math.cos(tt * 0.8) * f.rad);
         const blink = Math.pow(Math.max(0, Math.sin(t * 1.3 * f.sp + f.ph * 3)), 10);
-        flies.set(f.idx, p, 0.05 + blink * 0.55);
+        flies.set(f.idx, p, 0.04 + blink * 0.75);
       }
       flies.update(t);
     },

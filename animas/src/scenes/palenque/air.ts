@@ -74,8 +74,8 @@ void main() {
   }
   vec3 v = normalize(vWorld - cameraPosition);
   float mu = dot(v, normalize(uMoonDir));
-  float ph = phaseHG(mu, 0.62) * 0.55 + phaseHG(mu, 0.1) * 0.45;
-  vec3 light = uAmbient * 1.6 + uMoonCol * ph * 0.16 * sunVis(vWorld) + fxPointLight(vWorld, 0.6) * 0.45;
+  float ph = phaseHG(mu, 0.55) * 0.4 + phaseHG(mu, 0.1) * 0.6;
+  vec3 light = uAmbient * 1.5 + uMoonCol * ph * 0.14 * sunVis(vWorld) + fxPointLight(vWorld, 0.6) * 0.45;
   gl_FragColor = vec4(light, d);
 }`,
   });
@@ -179,7 +179,7 @@ export function buildAir(shared: SharedUniforms, fx: FxLights, shade: ShedShade)
 
   // Dust motes and seed fluff adrift in the slanting light.
   const motes = new Drifters({
-    count: 150,
+    count: 220,
     geometry: new THREE.PlaneGeometry(0.022, 0.022),
     material: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
     color: (r) => new THREE.Color(1.6, 1.0, 0.55).multiplyScalar(0.5 + r() * 0.9),

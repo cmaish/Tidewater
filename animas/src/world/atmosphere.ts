@@ -259,9 +259,10 @@ export function buildAtmosphere(shared: SharedUniforms, fx: FxLights, town: Reco
     [town.chimneyCantina ?? new THREE.Vector3(4.6, 9.05, -8.9), 0.65, 0.5, 7, 0.75],
     [town.chimneyHotel ?? new THREE.Vector3(-5.0, 12.6, -9.3), 0.6, 0.45, 7, 0.7],
     [fiesta.copal ?? new THREE.Vector3(8.5, 1.4, -6.3), 1.8, 0.12, 6, 0.9],
+    ...(fiesta.incense ? [[fiesta.incense, 1.1, 0.06, 5, 0.6] as [THREE.Vector3, number, number, number, number]] : []),
     [() => town.cigar, 0.9, 0.05, 4, 0.55],
   ];
-  const MAX_PUFFS = 90;
+  const MAX_PUFFS = 110;
   const smoke = new Sprites(MAX_PUFFS, smokeMaterial(shared, fx));
   smoke.mesh.renderOrder = 4;
   group.add(smoke.mesh);

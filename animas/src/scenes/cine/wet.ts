@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FX_LIGHTS_GLSL, LAYER_FX, NOISE_GLSL, type FxLights, type SharedUniforms } from '../../common';
+import { CAR } from './car';
 import { AWNING, BACK_KERB, FACADE_Z, FRONT_KERB, HALF, MARQUEE, SIDE_KERB, STREET_Y, WALK_Y, CORNER_X } from './layout';
 
 const f = (x: number) => x.toFixed(3);
@@ -125,6 +126,16 @@ void main() {
   }
   streak /= wsum;
   vec3 refl = mix(streak, sharp, puddle);
+  // Oil: a rainbow film on the water where cars stand and drip, and in a few slicks along the road.
+  if (road) {
+    vec2 dc = (p - vec2(${f(CAR.x)}, ${f(CAR.z)})) * vec2(0.42, 1.0);
+    float oil = (1.0 - smoothstep(0.4, 1.4, length(dc))) * 0.9 + smoothstep(0.66, 0.74, fbm(p * 0.7 + vec2(11.3, 4.1))) * 0.7;
+    oil *= wet * (0.35 + 0.65 * puddle);
+    float th = fbm(p * 2.6 + vec2(uTime * 0.02, 0.0)) * 2.2 + length(s) * 3.0;
+    vec3 irid = 0.5 + 0.5 * cos(6.2832 * (th + vec3(0.0, 0.33, 0.67)));
+    refl *= mix(vec3(1.0), irid * 1.8, clamp(oil, 0.0, 1.0) * 0.65);
+    refl += irid * oil * 0.004;
+  }
 
   float glossy = clamp(0.3 + F * 2.0, 0.0, 0.75) * wet;
   float mirror = clamp(0.6 + F * 2.0, 0.0, 0.95) * wet;

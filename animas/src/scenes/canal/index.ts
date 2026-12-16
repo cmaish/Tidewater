@@ -20,6 +20,7 @@ import { buildBoats } from './boats';
 import { buildBridge } from './bridge';
 import { buildFloaters } from './floaters';
 import { buildHouse } from './house';
+import { buildLife } from './life';
 import { BRIDGE_X, HALF, LAYER_BRIDGE, LAYER_LANDING, WY, WZ0, WZ1, bed, edgeS, ground, nearLamp } from './layout';
 import { NAME_FONT } from './paint';
 import { buildCanalWater } from './water';
@@ -36,26 +37,27 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const sunDir = new THREE.Vector3(-0.9, -0.05, -0.42).normalize();
   const sky: SkyParams = {
     keyDir: sunDir,
-    zenith: [0.035, 0.06, 0.17],
-    mid: [0.14, 0.16, 0.34],
-    horizon: [0.5, 0.3, 0.34],
+    zenith: [0.018, 0.036, 0.14],
+    mid: [0.07, 0.1, 0.3],
+    horizon: [0.36, 0.2, 0.3],
     below: [0.012, 0.014, 0.026],
     disc: [0, 0, 0],
     discRadius: 0.02,
     maria: 0,
     glowA: [2.2, 0.9, 0.24],
     glowAk: 3.6,
-    glowB: [1.4, 0.72, 0.38],
-    glowBk: 1.6,
-    horizonGlow: [1.6, 0.62, 0.2],
+    glowB: [1.0, 0.48, 0.3],
+    glowBk: 2.2,
+    horizonGlow: [1.4, 0.55, 0.18],
     horizonFocus: 3,
-    stars: 0.35,
+    stars: 0.45,
     envBoost: 0.9,
-    envGround: [0.08, 0.065, 0.05],
+    envGround: [0.03, 0.035, 0.04],
     envBlobs: [
-      { color: 0xff9050, intensity: 3.5, dir: new THREE.Vector3(-0.9, 0.06, -0.42), size: 3.2 },
-      { color: 0xff7a9a, intensity: 1.4, dir: new THREE.Vector3(-0.5, 0.3, -0.7), size: 4 },
-      { color: 0x5a78d0, intensity: 1.0, dir: new THREE.Vector3(0.7, 0.5, 0.5), size: 5 },
+      { color: 0xff9050, intensity: 2.6, dir: new THREE.Vector3(-0.9, 0.06, -0.42), size: 3.2 },
+      { color: 0xff7aa8, intensity: 1.5, dir: new THREE.Vector3(-0.5, 0.3, -0.7), size: 4 },
+      { color: 0x5a78e0, intensity: 1.6, dir: new THREE.Vector3(0.7, 0.5, 0.5), size: 5 },
+      { color: 0x3a50b0, intensity: 1.2, dir: new THREE.Vector3(0.2, 0.9, -0.1), size: 7 },
     ],
   };
   scene.environment = buildEnvironment(renderer, sky);
@@ -63,7 +65,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(buildSky(sky));
 
   const keyDir = new THREE.Vector3(-0.86, 0.3, -0.4).normalize();
-  const key = new THREE.DirectionalLight(0xffae88, 1.5);
+  // The last of the afterglow: a low rose-amber light from the west, soft enough that the blue of the sky and the
+  // lanterns carry the scene.
+  const key = new THREE.DirectionalLight(0xffa090, 1.15);
   key.position.copy(keyDir).multiplyScalar(40);
   key.target.position.set(0, 0, 0);
   key.castShadow = true;
@@ -80,9 +84,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   key.shadow.normalBias = 0.03;
   key.shadow.radius = 4;
   scene.add(key, key.target);
-  const rig = createRig(scene, { keyDir, keyFx: new THREE.Vector3(0.55, 0.36, 0.3), ambientFx: new THREE.Vector3(0.1, 0.12, 0.2) }, key);
+  const rig = createRig(scene, { keyDir, keyFx: new THREE.Vector3(0.5, 0.32, 0.32), ambientFx: new THREE.Vector3(0.08, 0.11, 0.22) }, key);
   rig.add(key, 0);
-  const hemi = new THREE.HemisphereLight(0x5c7ad8, 0x1c140e, 0.8);
+  const hemi = new THREE.HemisphereLight(0x6a88e8, 0x101418, 0.95);
   scene.add(hemi);
   rig.add(hemi, 0);
   const fx = rig.fx;
@@ -107,8 +111,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       [HALF, WZ1, HALF, WZ0, 1, 0, 60],
       [-HALF, WZ0, -HALF, WZ1, -1, 0, 60],
     ],
-    absorb: [1.5, 0.95, 1.25],
-    scatter: [0.12, 0.2, 0.11],
+    absorb: [2.6, 1.45, 1.2],
+    scatter: [0.05, 0.13, 0.12],
   };
   const water = buildCanalWater(shared, fx, region);
   scene.add(water.surface, water.sides);
@@ -125,8 +129,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   {
     const table = plinth.group.children[0] as THREE.Mesh;
     const tm = (table.material as THREE.MeshStandardMaterial).clone();
-    tm.envMapIntensity = 0.15;
-    tm.color.set(0x06080e);
+    tm.envMapIntensity = 0.03;
+    tm.roughness = 1;
+    tm.color.set(0x030509);
     table.material = tm;
   }
 
@@ -145,6 +150,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(boats.group);
   pickables.push(...boats.pickables);
   nearLamp(boats.moored, LAYER_LANDING);
+  // Lily pads and ducks, bulbs strung over the water, and the food seller's canoe by the bridge.
+  const life = buildLife(mats, shared, fx, rig, halos, water, folk, banks.willows);
+  scene.add(life.group);
+  pickables.push(...life.pickables);
 
   // The grandmother by the ofrenda.
   {
@@ -258,10 +267,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(halos.mesh);
   scene.add(
     fogSheets(shared, fx, [
-      { x: -2, y: 0.12, z: 0.2, w: 22, d: 8.5, density: 0.1 },
-      { x: -5, y: 0.45, z: 0.2, w: 12, d: 7, density: 0.08 },
-      { x: 0, y: 0.7, z: 7.0, w: 20, d: 5, density: 0.08 },
-      { x: 4, y: 0.66, z: -6.5, w: 12, d: 6, density: 0.07 },
+      // A breath of mist lying on the water, thickest under the bridge; a wisp over the far beds.
+      { x: -2, y: 0.07, z: 0.2, w: 22, d: 7, density: 0.045 },
+      { x: -6.5, y: 0.22, z: 0.2, w: 7, d: 6, density: 0.035 },
+      { x: 1, y: 0.62, z: 7.2, w: 18, d: 4, density: 0.03 },
     ]),
   );
 
@@ -271,22 +280,24 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       boats,
       { update: (t, dt) => folk.update(t, dt) },
       floaters,
+      life,
       { update: (t) => halos.update(t) },
     ],
     pickables,
     view: { target: new THREE.Vector3(-0.6, 1.1, 0.2), azimuth: 1.22, polar: 1.13, distance: 42 },
     look: {
-      exposure: 1.55,
+      exposure: 1.6,
       aperture: 0.058,
-      bloom: 0.07,
-      vignette: 0.36,
-      saturation: 1.12,
-      shadowTint: [0.8, 0.92, 1.18],
+      bloom: 0.075,
+      halation: 0.2,
+      vignette: 0.34,
+      saturation: 1.16,
+      shadowTint: [0.78, 0.9, 1.22],
       shadowAmount: 0.6,
-      highlightTint: [1.1, 0.98, 0.86],
+      highlightTint: [1.1, 0.97, 0.86],
       highlightAmount: 0.45,
     },
     reflectionY: WY,
-    hideInReflection: [water.surface, water.sides, ...banks.noMirror],
+    hideInReflection: [water.surface, water.sides, ...banks.noMirror, ...life.noMirror],
   };
 }

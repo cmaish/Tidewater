@@ -5,6 +5,7 @@ import { LAYER_FX, type SharedUniforms } from '../pipeline';
 import { frondTexture, papelPicadoTexture, rng } from '../textures';
 import { FACADE_Z, HOTEL_Z, PIER, QUAY_Y, QUAY_Z, SIDEWALK_Y } from './layout';
 import type { Lights } from './lights';
+import { atlasUV, type SignAtlas } from '../scenes/puerto/art';
 
 export interface Fiesta {
   group: THREE.Group;
@@ -226,7 +227,7 @@ export function festoon(a: THREE.Vector3, b: THREE.Vector3, sag: number, wire: B
   }
 }
 
-export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUniforms): Fiesta {
+export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUniforms, signs?: { batch: Batch; atlas: SignAtlas }): Fiesta {
   const group = new THREE.Group();
   const pickables: THREE.Object3D[] = [];
   const spots: Record<string, THREE.Vector3> = {};
@@ -305,11 +306,20 @@ export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUnifo
       const x = O.x - w / 2 + 0.12 + (i / (nC - 1)) * (w - 0.24);
       const zz = z + d / 2 - 0.12 - (i % 2) * 0.08;
       const h = 0.18 + r() * 0.22;
-      wax.add(new THREE.CylinderGeometry(0.03, 0.032, h, 8), M(x, O.y + top + h / 2, zz), { color: new THREE.Color(0xf2e6cc).multiplyScalar(0.9 + r() * 0.1) });
+      const wc = new THREE.Color(0xf2e6cc).multiplyScalar(0.9 + r() * 0.1);
+      wax.add(new THREE.CylinderGeometry(0.03, 0.032, h, 8), M(x, O.y + top + h / 2, zz), { color: wc });
+      // wax run down the sides and pooled at the foot
+      for (let k = 0; k < 2; k++) {
+        const a = r() * Math.PI * 2;
+        const dl = h * (0.25 + r() * 0.45);
+        wax.add(new THREE.CapsuleGeometry(0.007, dl, 2, 4), M(x + Math.cos(a) * 0.03, O.y + top + h - dl / 2 - 0.01, zz + Math.sin(a) * 0.03), { color: wc });
+      }
+      wax.add(new THREE.CylinderGeometry(0.05 + r() * 0.02, 0.055, 0.008, 10), M(x, O.y + top + 0.004, zz), { color: wc });
       flames.add(new THREE.Vector3(x, O.y + top + h + 0.005, zz), 0.8 + r() * 0.3);
     }
   }
   // Photographs in frames, sugar skulls, bread, a glass of water, marigold vases.
+  let photoIndex = 0;
   for (const [x, y, z, w, h] of [
     [-0.35, 1.26, -7.45, 0.26, 0.34],
     [0.3, 1.26, -7.45, 0.22, 0.3],
@@ -317,8 +327,11 @@ export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUnifo
     [0.7, 0.84, -7.25, 0.24, 0.2],
   ]) {
     clay.add(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.025), M(O.x + x, O.y + y + h / 2 + 0.02, z, 0, -0.12), { color: 0x9a7a3a });
-    clay.add(new THREE.BoxGeometry(w - 0.02, h - 0.02, 0.01), M(O.x + x, O.y + y + h / 2 + 0.02, z + 0.012, 0, -0.12), { color: 0xcfc2a0 });
-    clay.add(new THREE.SphereGeometry(w * 0.2, 8, 6), M(O.x + x, O.y + y + h * 0.58, z + 0.02, 0, -0.12, 0, 1, 1.2, 0.3), { color: 0x4a3a2a });
+    const k = photoIndex++ % 4;
+    if (signs) signs.batch.add(atlasUV(new THREE.PlaneGeometry(w - 0.02, h - 0.02), signs.atlas.regions[`photo${k}`]), M(O.x + x, O.y + y + h / 2 + 0.02, z, 0, -0.12).multiply(M(0, 0, 0.0135)));
+    else clay.add(new THREE.BoxGeometry(w - 0.02, h - 0.02, 0.01), M(O.x + x, O.y + y + h / 2 + 0.02, z + 0.012, 0, -0.12), { color: 0xcfc2a0 });
+    // a strut behind, holding it up
+    clay.add(new THREE.BoxGeometry(0.02, h * 0.8, 0.01), M(O.x + x, O.y + y + h * 0.4, z - 0.06, 0, 0.35), { color: 0x6a5a3a });
   }
   for (let i = 0; i < 7; i++) {
     const x = O.x - 1.05 + i * 0.35;
@@ -350,6 +363,60 @@ export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUnifo
   // Copal burner on the ground before the altar.
   clay.add(lathe([[0, 0], [0.06, 0], [0.05, 0.1], [0.12, 0.2], [0.13, 0.24], [0, 0.22]], 12), M(O.x + 0.55, O.y, O.z + 0.55), { color: 0x8a4a2a });
   spots.copal = new THREE.Vector3(O.x + 0.55, O.y + 0.25, O.z + 0.55);
+
+  // Bread of the dead on the middle tier: domed loaves with bone-shaped ridges and a knob on top, sugared.
+  const bread = (x: number, y: number, z: number, s = 1) => {
+    clay.add(new THREE.SphereGeometry(0.09 * s, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1), M(x, y, z), { color: 0xa0602a });
+    for (let k = 0; k < 4; k++) clay.add(new THREE.CapsuleGeometry(0.011 * s, 0.1 * s, 2, 5).rotateZ(Math.PI / 2 - 0.45), M(x, y + 0.03 * s, z, (k * Math.PI) / 2).multiply(M(0.045 * s, 0, 0)), { color: 0x8a4a1a });
+    clay.add(new THREE.SphereGeometry(0.022 * s, 8, 6), M(x, y + 0.058 * s, z), { color: 0x8a4a1a });
+  };
+  bread(O.x - 0.28, O.y + 0.84, -7.1);
+  bread(O.x + 0.32, O.y + 0.84, -7.08, 0.9);
+  // Floor offerings either side of the altar: oranges and bread on a palm mat, a clay jug and cups, bananas.
+  const matG = new THREE.PlaneGeometry(0.72, 0.5).rotateX(-Math.PI / 2);
+  cloth.add(matG, M(O.x - 1.15, O.y + 0.004, -6.1, 0.15), { color: 0xb89a5a });
+  cloth.add(matG, M(O.x + 1.2, O.y + 0.004, -6.1, -0.2), { color: 0xa88a4a });
+  for (const [dx, dy, dz] of [
+    [-0.08, 0, 0],
+    [0.04, 0, 0.06],
+    [0.06, 0, -0.07],
+    [-0.04, 0, -0.08],
+    [0.0, 0.075, -0.01],
+  ])
+    clay.add(new THREE.SphereGeometry(0.045, 10, 8), M(O.x - 1.3 + dx, O.y + 0.045 + dy, -6.1 + dz), { color: 0xe07a10 });
+  clay.add(new THREE.CylinderGeometry(0.15, 0.11, 0.08, 14, 1, true), M(O.x - 0.98, O.y + 0.04, -6.05), { color: 0x9a7a4a });
+  for (let k = 0; k < 3; k++) bread(O.x - 0.98 + (k - 1) * 0.07, O.y + 0.06, -6.05 + (k % 2) * 0.04, 0.55);
+  clay.add(lathe([[0, 0], [0.06, 0], [0.09, 0.08], [0.07, 0.17], [0.04, 0.2], [0.045, 0.24], [0, 0.24]], 12), M(O.x + 1.05, O.y, -6.15), { color: 0x9a4a2a });
+  for (const dx of [0.2, 0.3]) clay.add(lathe([[0, 0], [0.03, 0], [0.04, 0.07], [0, 0.07]], 10), M(O.x + 1.05 + dx, O.y, -6.0 + dx * 0.3), { color: 0x8a3a1a });
+  for (let k = 0; k < 4; k++) clay.add(new THREE.CapsuleGeometry(0.018, 0.12, 2, 6).rotateZ(Math.PI / 2), M(O.x + 1.38, O.y + 0.025, -6.2, k * 0.35 - 0.5).multiply(M(0.06, 0, 0, 0, 0, 0.3)), { color: 0xd8c030 });
+  // Tall church candles in clay holders at the front corners.
+  for (const sx of [-1, 1]) {
+    const cx = O.x + sx * 1.32;
+    const cz = -6.42;
+    clay.add(lathe([[0, 0], [0.09, 0], [0.07, 0.06], [0.05, 0.1], [0.07, 0.14], [0, 0.14]], 12), M(cx, O.y, cz), { color: 0x7a3a1a });
+    const ch = 0.62;
+    wax.add(new THREE.CylinderGeometry(0.04, 0.042, ch, 10), M(cx, O.y + 0.14 + ch / 2, cz), { color: 0xf4ead4 });
+    for (let k = 0; k < 3; k++) wax.add(new THREE.CapsuleGeometry(0.008, 0.1 + r() * 0.15, 2, 4), M(cx + Math.cos(k * 2.2) * 0.04, O.y + 0.14 + ch - 0.12 - r() * 0.1, cz + Math.sin(k * 2.2) * 0.04), { color: 0xf4ead4 });
+    flames.add(new THREE.Vector3(cx, O.y + 0.14 + ch + 0.005, cz), 1.1);
+  }
+  // Sugar cane tied to the arch posts, leaves fanning at the top.
+  for (const sx of [-1, 1]) {
+    for (let k = 0; k < 2; k++) {
+      const x = O.x + sx * (archR + 0.06 + k * 0.05);
+      const z = O.z - 0.55 + k * 0.08;
+      const lean = sx * (0.05 + k * 0.04);
+      const hgt = 2.3 + k * 0.2;
+      const m = M(x, O.y, z, 0, 0, lean);
+      for (let y = 0; y < hgt; y += 0.22) wood.add(new THREE.CylinderGeometry(0.02, 0.022, 0.21, 6), m.clone().multiply(M(0, y + 0.105, 0)), { color: 0x8a9a3a });
+      for (let j = 0; j < 5; j++) {
+        const leaf = new THREE.PlaneGeometry(0.05, 0.55, 1, 3).translate(0, 0.27, 0);
+        wood.add(leaf, m.clone().multiply(M(0, hgt, 0, j * 1.3, 0, (j % 2 ? 1 : -1) * (0.5 + r() * 0.4))), { color: 0x5a7a2a });
+      }
+    }
+  }
+  // A little clay incense burner on the top tier: copal smoke curls up past the photographs.
+  clay.add(lathe([[0, 0], [0.035, 0], [0.03, 0.04], [0.06, 0.08], [0.065, 0.1], [0, 0.09]], 10), M(O.x, O.y + 1.26, -7.68), { color: 0x7a3a1a });
+  spots.incense = new THREE.Vector3(O.x, O.y + 1.37, -7.68);
 
   // A path of petals from the altar out to the street, and veladoras along it.
   const petalMats: THREE.Matrix4[] = [];

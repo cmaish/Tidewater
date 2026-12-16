@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Batch, M, boxUp, lathe } from '../kit';
+import { Batch, M, boxUp, catenary, lathe, tubeAlong } from '../kit';
 import { LAYER_FX } from '../pipeline';
 import type { Materials } from '../materials';
 import {
@@ -16,8 +16,16 @@ import {
   roomWallTexture,
   tileTexture,
 } from '../textures';
+import type { SharedUniforms } from '../pipeline';
+import { curtainTexture, silhouetteTexture } from '../scenes/puerto/art';
+import { weathered } from '../scenes/puerto/weather';
 import { FACADE_Z, HOTEL_Z, SIDEWALK_Y } from './layout';
 import type { Lights } from './lights';
+
+/** The cantina's footprint and heights (its south front stands on FACADE_Z). */
+export const CANTINA = { x0: -3.2, x1: 6.0, zBack: -9.7, corner: 1.6, wall: 0.25, yCornice: 4.4, yRoof: 7.5, yTop: 8.15 };
+/** The hotel: from the west edge of the model to the cantina's party wall. */
+export const HOTEL = { x0: -9.8, x1: -3.22, z: HOTEL_Z, top: 11.4 };
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -119,6 +127,12 @@ class Parts {
   bulbs = new Batch();
   copper = new Batch();
   brass = new Batch();
+  /** Curtains in lit rooms (unlit material: they glow with the lamp behind them). */
+  curtain = new Batch();
+  /** Shadows of people moving in lit rooms, thrown on the far wall. */
+  shadow = new Batch();
+  /** Balcony plants: leaves and a few flowers. */
+  leaf = new Batch();
 }
 
 interface WindowOpts {
@@ -131,7 +145,22 @@ interface WindowOpts {
   shutters?: number;
   sill?: boolean;
   balcony?: boolean;
+  /** How far drawn the curtains are (0 pulled right back … 1 nearly closed); omit for none. */
+  curtain?: number;
+  /** Which of the four shadows of people moves about the lit room; omit for none. */
+  shadow?: number;
+  /** A window box of geraniums under the sill. */
+  flowerBox?: boolean;
   t: number;
+}
+
+/** A clump of leaves round a point (in the frame `F`), with a few flower heads. */
+function plant(P: Parts, F: Frame, x: number, y: number, z: number, r: () => number, size = 1, bloom = 0xb0182a): void {
+  for (let i = 0; i < 9; i++)
+    P.leaf.add(new THREE.IcosahedronGeometry((0.06 + r() * 0.05) * size, 0), F.m(x + (r() - 0.5) * 0.24 * size, y + r() * 0.2 * size, z + (r() - 0.5) * 0.2 * size, r() * 6, r() * 3, r() * 3, 1, 0.7 + r() * 0.5, 1), {
+      color: new THREE.Color().setHSL(0.26 + r() * 0.08, 0.5, 0.12 + r() * 0.08),
+    });
+  for (let i = 0; i < 4; i++) P.leaf.add(new THREE.IcosahedronGeometry(0.032 * size, 1), F.m(x + (r() - 0.5) * 0.22 * size, y + (0.16 + r() * 0.1) * size, z + (r() - 0.5) * 0.18 * size), { color: bloom });
 }
 
 /** Everything that fills an opening: sill, frame and glazing bars, glass, a room behind, blinds, shutters. */
@@ -190,6 +219,34 @@ function fillWindow(P: Parts, F: Frame, o: Hole, opt: WindowOpts, r: () => numbe
     const cap = new THREE.PlaneGeometry(W2, depth);
     rb.add(cap, F.m(cx, o.y0 + h / 2 + H2 / 2, z0 - depth / 2, 0, Math.PI / 2), { color: col.clone().multiplyScalar(0.5) });
     rb.add(cap, F.m(cx, o.y0 + h / 2 - H2 / 2, z0 - depth / 2, 0, -Math.PI / 2), { color: col.clone().multiplyScalar(0.35) });
+    if (opt.curtain !== undefined) {
+      // Two gathered panels just inside the reveal, on a rod; lit from behind when the lamp is on.
+      const k = Math.floor(r() * 4);
+      const glow = opt.lit > 0 ? 0.3 + opt.lit * 0.85 : 0.02 + r() * 0.015;
+      const ph = (o.arch ? o.y1 - w / 2 - o.y0 : h) + 0.12;
+      const pw = Math.max(0.12, w * (0.16 + 0.3 * opt.curtain));
+      for (const side of [-1, 1]) {
+        const g = new THREE.PlaneGeometry(pw, ph, 8, 1);
+        const p = g.attributes.position as THREE.BufferAttribute;
+        const uv = g.attributes.uv as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i++) {
+          p.setZ(i, Math.sin((p.getX(i) / pw + 0.5) * Math.PI * 5) * 0.018);
+          uv.setX(i, (k + uv.getX(i) * 0.98 + 0.01) / 4);
+        }
+        g.computeVertexNormals();
+        const x = side < 0 ? o.x0 - 0.05 + pw / 2 : o.x1 + 0.05 - pw / 2;
+        P.curtain.add(g, F.m(x, o.y0 - 0.06 + ph / 2, -t - 0.05), { color: new THREE.Color(glow, glow * 0.93, glow * 0.82) });
+      }
+      P.frames.add(new THREE.CylinderGeometry(0.008, 0.008, w + 0.22, 4).rotateZ(Math.PI / 2), F.m(cx, o.y0 - 0.06 + ph, -t - 0.06), { color: 0x8a6a3a });
+    }
+    if (opt.shadow !== undefined && opt.lit > 0.3) {
+      const sh = H2 * 0.82;
+      const g = new THREE.PlaneGeometry(sh * 0.5, sh);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (opt.shadow + uv.getX(i)) / 4);
+      // red = a seed for its wandering, green = how dark (a nearer lamp throws a darker shadow)
+      P.shadow.add(g, F.m(cx + (r() - 0.5) * 0.2, o.y0 - 0.25 + H2 / 2 - (H2 - sh) / 2, z0 - depth + 0.04), { color: new THREE.Color(r(), 0.45 + opt.lit * 0.3, 0) });
+    }
   }
   if (opt.blinds) {
     const bh = h * opt.blinds;
@@ -230,8 +287,20 @@ function fillWindow(P: Parts, F: Frame, o: Hole, opt: WindowOpts, r: () => numbe
     }
     for (let z = 0.1; z < 0.6; z += 0.1)
       for (const dx of [-bw / 2 + 0.02, bw / 2 - 0.02]) P.iron.add(new THREE.BoxGeometry(0.014, 0.82, 0.014), F.m(cx + dx, o.y0 + 0.41, z));
-    // A pot of marigolds on the balcony.
+    // A pot of marigolds on the balcony, and a geranium in the other corner with ivy trailing through the rail.
     P.creamPlain.add(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 10), F.m(cx + bw / 2 - 0.22, o.y0 + 0.08, 0.38), { color: 0xa0522d });
+    P.creamPlain.add(new THREE.CylinderGeometry(0.11, 0.085, 0.2, 10), F.m(cx - bw / 2 + 0.24, o.y0 + 0.1, 0.34), { color: 0x8e4426 });
+    plant(P, F, cx - bw / 2 + 0.24, o.y0 + 0.2, 0.34, r, 1.1);
+    for (let i = 0; i < 16; i++) {
+      const x = cx - bw / 2 + 0.08 + r() * 0.75;
+      P.leaf.add(new THREE.IcosahedronGeometry(0.035 + r() * 0.02, 0), F.m(x, o.y0 + 0.8 - r() * r() * 1.1, 0.63 + r() * 0.03, r() * 6, r() * 3, 0, 1, 0.6, 1), {
+        color: new THREE.Color().setHSL(0.3, 0.45, 0.08 + r() * 0.06),
+      });
+    }
+  }
+  if (opt.flowerBox) {
+    P.wood.add(new THREE.BoxGeometry(w + 0.1, 0.17, 0.2), F.m(cx, o.y0 - 0.16, 0.2), { color: 0x4a6a5a });
+    for (let x = o.x0 + 0.12; x < o.x1 - 0.05; x += 0.26) plant(P, F, x, o.y0 - 0.06, 0.2, r, 0.8, r() < 0.5 ? 0xc01a30 : 0xe0507a);
   }
 }
 
@@ -243,7 +312,7 @@ export interface Buildings {
   update(t: number): void;
 }
 
-export function buildBuildings(mats: Materials, lights: Lights, neonFont: string): Buildings {
+export function buildBuildings(mats: Materials, lights: Lights, neonFont: string, shared?: SharedUniforms): Buildings {
   const group = new THREE.Group();
   const pickables: THREE.Object3D[] = [];
   const P = new Parts();
@@ -253,10 +322,10 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
 
   // =============================================================================================================
   // The cantina: two storeys of streamline deco with a rounded corner, a stepped parapet and neon.
-  const X0 = -3.2;
-  const X1 = 6.0;
-  const ZB = -9.7;
-  const R = 1.6;
+  const X0 = CANTINA.x0;
+  const X1 = CANTINA.x1;
+  const ZB = CANTINA.zBack;
+  const R = CANTINA.corner;
   const CX = X1 - R;
   const CZ = FACADE_Z - R;
   const T = 0.25;
@@ -279,9 +348,9 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   P.rose.add(wallGeometry(frontW, hL, T, [g1, door, g2, u1, u2, strip, u3]), S.m(), { uv: 0.42 });
   fillWindow(P, S, g1, { lit: 1, room: 'none', frame: 'shop', t: T }, r);
   fillWindow(P, S, g2, { lit: 1, room: 'none', frame: 'shop', t: T }, r);
-  fillWindow(P, S, u1, { lit: 0.9, room: 'A', blinds: 0.45, t: T }, r);
-  fillWindow(P, S, u2, { lit: 0, room: 'B', blinds: 0.7, t: T }, r);
-  fillWindow(P, S, u3, { lit: 0.55, room: 'B', blinds: 0.25, t: T }, r);
+  fillWindow(P, S, u1, { lit: 0.9, room: 'A', blinds: 0.3, curtain: 0.2, shadow: 3, flowerBox: true, t: T }, r);
+  fillWindow(P, S, u2, { lit: 0, room: 'B', blinds: 0.7, curtain: 0.5, t: T }, r);
+  fillWindow(P, S, u3, { lit: 0.55, room: 'B', blinds: 0.2, curtain: 0.35, flowerBox: true, t: T }, r);
   // Glass-block strip above the door: lit softly from the stair behind.
   P.glass.add(openingShape(strip), S.m(0, 0, -T * 0.5));
   P.roomA.add(new THREE.PlaneGeometry(0.5, strip.y1 - strip.y0), S.m(4.2, (strip.y0 + strip.y1) / 2, -T - 0.05), { color: new THREE.Color().setScalar(0.6) });
@@ -377,7 +446,7 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   const e2: Hole = { x0: 1.05, x1: 2.05, y0: L(5.25), y1: L(6.85) };
   P.rose.add(wallGeometry(eW, hL, T, [e1, e2]), E.m(), { uv: 0.42 });
   fillWindow(P, E, e1, { lit: 1, room: 'none', frame: 'shop', t: T }, r);
-  fillWindow(P, E, e2, { lit: 0.8, room: 'A', blinds: 0.3, t: T }, r);
+  fillWindow(P, E, e2, { lit: 0.8, room: 'A', blinds: 0.3, curtain: 0.3, shadow: 2, t: T }, r);
   P.tile.add(new THREE.BoxGeometry(eW, L(1.75), 0.03), E.m(eW / 2, L(1.75) / 2, 0.015), { uv: 1.6 });
   P.cream.add(new THREE.BoxGeometry(eW, 0.22, 0.16), E.m(eW / 2, L(yCornice) + 0.11, 0.08), { uv: 1 });
   for (const y of [7.62, 7.78, 7.94]) P.cream.add(new THREE.BoxGeometry(eW, 0.05, 0.05), E.m(eW / 2, L(y), 0.025), { uv: 1 });
@@ -392,9 +461,9 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   const b4: Hole = { x0: 6.0, x1: 6.9, y0: L(5.3), y1: L(6.7) };
   P.rose.add(wallGeometry(bW, hL, T, [b1, b2, b3, b4]), B.m(), { uv: 0.42, color: 0xd8d0c8 });
   P.wood.add(new THREE.BoxGeometry(0.9, L(3.2), 0.06), B.m(1.65, L(3.2) / 2, -T * 0.6), { color: 0x4a3626 });
-  fillWindow(P, B, b2, { lit: 0.4, room: 'B', frame: 'sash', t: T }, r);
-  fillWindow(P, B, b3, { lit: 0, room: 'A', frame: 'sash', t: T }, r);
-  fillWindow(P, B, b4, { lit: 0.7, room: 'B', frame: 'sash', blinds: 0.5, t: T }, r);
+  fillWindow(P, B, b2, { lit: 0.4, room: 'B', frame: 'sash', curtain: 0.6, t: T }, r);
+  fillWindow(P, B, b3, { lit: 0, room: 'A', frame: 'sash', curtain: 0.4, t: T }, r);
+  fillWindow(P, B, b4, { lit: 0.7, room: 'B', frame: 'sash', blinds: 0.5, curtain: 0.25, shadow: 0, t: T }, r);
   P.cream.add(new THREE.BoxGeometry(bW, 0.08, 0.32), B.m(bW / 2, hL + 0.04, -0.08), { uv: 1 });
   const Wf = new Frame(new THREE.Vector3(X0, Y0, ZB), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
   P.rose.add(wallGeometry(FACADE_Z - ZB, hL, T, []), Wf.m(), { uv: 0.42 });
@@ -474,8 +543,8 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   }
   inner.add(lamps.mesh(mats.glow(0xffb36a, 9), false, false));
   // Light for the room itself, kept inside by a short range.
-  const roomFill = new THREE.PointLight(0xffaa66, 5, 4.4, 1.5);
-  roomFill.position.set(1.0, yCornice - 0.6, -7.4);
+  const roomFill = new THREE.PointLight(0xffaa66, 12, 7.5, 1.3);
+  roomFill.position.set(1.0, yCornice - 0.7, -6.6);
   group.add(roomFill);
   lights.add(roomFill, 0);
   group.add(inner);
@@ -559,10 +628,10 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
 
   // =============================================================================================================
   // The hotel: three storeys of ochre render, arched ground floor, shutters and a bulb sign.
-  const HX0 = -9.8;
-  const HX1 = X0 - 0.02;
-  const HZ = HOTEL_Z;
-  const hTop = 11.4;
+  const HX0 = HOTEL.x0;
+  const HX1 = HOTEL.x1;
+  const HZ = HOTEL.z;
+  const hTop = HOTEL.top;
   const hH = hTop - Y0;
   const H = new Frame(new THREE.Vector3(HX0, Y0, HZ), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
   const hw = HX1 - HX0;
@@ -580,12 +649,14 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
       hHoles.push(o);
     }
   P.ochre.add(wallGeometry(hw, hH, T, hHoles), H.m(), { uv: 0.42 });
-  fillWindow(P, H, ha1, { lit: 0.9, room: 'B', frame: 'sash', t: T, frameBatch: P.wood }, r);
-  fillWindow(P, H, ha2, { lit: 0.6, room: 'B', frame: 'sash', t: T, frameBatch: P.wood }, r);
-  const litPattern = [0.0, 0.95, 0.0, 0.7, 0.0, 0.0];
+  fillWindow(P, H, ha1, { lit: 0.9, room: 'B', frame: 'sash', t: T, frameBatch: P.wood, curtain: 0.15 }, r);
+  fillWindow(P, H, ha2, { lit: 0.6, room: 'B', frame: 'sash', t: T, frameBatch: P.wood, curtain: 0.2 }, r);
+  const litPattern = [0.0, 0.95, 0.0, 0.7, 0.0, 0.85];
   const shut = [0.95, 0.85, 0.05, 0.9, 0.3, 0.98];
+  const drawn = [0.55, 0.15, 0.8, 0.3, 0.6, 0.2];
+  const shadows: (number | undefined)[] = [undefined, 1, undefined, 0, undefined, 2];
   upper.forEach((o, i) =>
-    fillWindow(P, H, o, { lit: litPattern[i], room: i % 2 ? 'A' : 'B', frame: 'sash', t: T, shutters: shut[i], balcony: i < 3, blinds: i === 3 ? 0.35 : 0 }, r),
+    fillWindow(P, H, o, { lit: litPattern[i], room: i % 2 ? 'A' : 'B', frame: 'sash', t: T, shutters: shut[i], balcony: i < 3, blinds: i === 3 ? 0.35 : 0, curtain: drawn[i], shadow: shadows[i] }, r),
   );
   // Entrance: double doors with a fanlight, set back; a lobby glow; marble step.
   P.wood.add(new THREE.BoxGeometry(1.45, L(3.1), 0.06), H.m(3.275, L(3.1) / 2, -T * 0.8), { color: 0x3a2618 });
@@ -627,20 +698,22 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   const HE = new Frame(new THREE.Vector3(HX1, Y0, HZ), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0));
   const he1: Hole = { x0: 1.9, x1: 2.75, y0: L(8.2), y1: L(9.8) };
   P.ochre.add(wallGeometry(HZ - ZB, hH, T, [he1]), HE.m(), { uv: 0.42 });
-  fillWindow(P, HE, he1, { lit: 0.85, room: 'A', frame: 'sash', t: T, shutters: 0.9 }, r);
+  fillWindow(P, HE, he1, { lit: 0.85, room: 'A', frame: 'sash', t: T, shutters: 0.9, curtain: 0.25, shadow: 3 }, r);
   P.cream.add(new THREE.BoxGeometry(HZ - ZB, 0.3, 0.42), HE.m((HZ - ZB) / 2, L(10.85), 0.12), { uv: 1 });
   const HW = new Frame(new THREE.Vector3(HX0, Y0, ZB), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0));
   const hwHoles: Hole[] = [];
   for (const fy of [1.9, 5.05, 8.2]) for (const cx of [1.2, 3.4]) hwHoles.push({ x0: cx - 0.42, x1: cx + 0.42, y0: L(fy), y1: L(fy + 1.6) });
   P.ochre.add(wallGeometry(HZ - ZB, hH, T, hwHoles), HW.m(), { uv: 0.42 });
-  hwHoles.forEach((o, i) => fillWindow(P, HW, o, { lit: [0, 0.8, 0, 0, 0.6, 0][i], room: i % 2 ? 'A' : 'B', frame: 'sash', t: T, shutters: [0.9, 0.95, 0, 0.8, 0.9, 0.2][i] }, r));
+  hwHoles.forEach((o, i) =>
+    fillWindow(P, HW, o, { lit: [0, 0.8, 0, 0, 0.6, 0][i], room: i % 2 ? 'A' : 'B', frame: 'sash', t: T, shutters: [0.9, 0.95, 0, 0.8, 0.9, 0.2][i], curtain: [0.6, 0.2, 0.9, 0.4, 0.25, 0.7][i], shadow: i === 1 ? 1 : undefined, flowerBox: i === 2 || i === 4 }, r),
+  );
   P.cream.add(new THREE.BoxGeometry(HZ - ZB + 0.2, 0.3, 0.42), HW.m((HZ - ZB) / 2, L(10.85), 0.12), { uv: 1 });
   for (const y of [4.45, 7.65]) P.cream.add(new THREE.BoxGeometry(HZ - ZB, 0.12, 0.1), HW.m((HZ - ZB) / 2, L(y), 0.05), { uv: 1 });
   const HB = new Frame(new THREE.Vector3(HX1, Y0, ZB), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1));
   const hbHoles: Hole[] = [];
   for (const fy of [5.05, 8.2]) for (const cx of [1.0, 3.2, 5.4]) hbHoles.push({ x0: cx - 0.42, x1: cx + 0.42, y0: L(fy), y1: L(fy + 1.6) });
   P.ochre.add(wallGeometry(hw, hH, T, hbHoles), HB.m(), { uv: 0.42, color: 0xd8ccb8 });
-  hbHoles.forEach((o, i) => fillWindow(P, HB, o, { lit: [0, 0, 0.7, 0, 0.5, 0][i], room: 'B', frame: 'sash', t: T }, r));
+  hbHoles.forEach((o, i) => fillWindow(P, HB, o, { lit: [0, 0, 0.7, 0, 0.5, 0][i], room: 'B', frame: 'sash', t: T, curtain: 0.3 + (i % 3) * 0.2 }, r));
   P.cream.add(new THREE.BoxGeometry(hw + 0.2, 0.3, 0.42), HB.m(hw / 2, L(10.85), 0.12), { uv: 1 });
   // Hotel roof.
   P.tar.add(boxUp(hw - 0.1, 0.3, HZ - ZB - 0.1), M((HX0 + HX1) / 2, 10.75, (HZ + ZB) / 2), { uv: 0.5 });
@@ -660,9 +733,24 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
     [HX0 + 0.12, HZ + 0.1, hTop],
     [X1 - 0.1, ZB - 0.1, yTop],
   ] as const) {
-    P.iron.add(new THREE.CylinderGeometry(0.045, 0.045, h - Y0, 8), M(x, (h + Y0) / 2, z));
-    for (let y = Y0 + 0.8; y < h; y += 1.6) P.iron.add(new THREE.BoxGeometry(0.12, 0.03, 0.12), M(x, y, z));
+    P.iron.add(new THREE.CylinderGeometry(0.045, 0.045, h - Y0 - 0.3, 8), M(x, (h - 0.3 + Y0) / 2, z));
+    for (let y = Y0 + 0.8; y < h - 0.4; y += 1.6) P.iron.add(new THREE.BoxGeometry(0.12, 0.03, 0.12), M(x, y, z));
+    // A rainwater head under the parapet, and a shoe kicking out at the foot.
+    P.iron.add(new THREE.CylinderGeometry(0.15, 0.07, 0.24, 4, 1).rotateY(Math.PI / 4), M(x, h - 0.32, z));
+    P.iron.add(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 8).rotateX(-0.9), M(x, Y0 + 0.08, z + 0.08));
   }
+  // Wires: from the radio mast to the stair hut and the hotel's back corner, with porcelain insulators.
+  const mastTop = new THREE.Vector3(-4.0, 11.05 + 2.55, -8.8);
+  for (const [b, sag] of [
+    [new THREE.Vector3(-2.2, yRoof + 1.45, -8.6), 0.35],
+    [new THREE.Vector3(HX0 + 0.3, hTop + 0.05, ZB + 0.3), 0.3],
+    [new THREE.Vector3(X1 - 0.3, yTop + 0.3, ZB + 0.4), 0.55],
+  ] as const) {
+    P.iron.add(tubeAlong(catenary(mastTop, b, sag, 18), 0.008, 3));
+    P.creamPlain.add(new THREE.CylinderGeometry(0.025, 0.035, 0.07, 6), M(b.x, b.y - 0.03, b.z), { color: 0xe8e4da });
+  }
+  P.iron.add(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 4), M(X1 - 0.3, yTop, ZB + 0.4));
+  for (const y of [0.8, 1.6, 2.3]) P.iron.add(new THREE.BoxGeometry(0.4, 0.015, 0.015), M(mastTop.x, 11.05 + y, mastTop.z, 0.7));
 
   // =============================================================================================================
   // Signs.
@@ -736,17 +824,52 @@ export function buildBuildings(mats: Materials, lights: Lights, neonFont: string
   const roomMatB = new THREE.MeshBasicMaterial({ map: roomWallTexture(2, '#6a7a6a'), color: new THREE.Color(2.0, 1.35, 0.85), vertexColors: true });
   const blindsMat = new THREE.MeshStandardMaterial({ map: blindsTexture(), transparent: false, alphaTest: 0.5, roughness: 0.8, emissive: 0xffaa66, emissiveIntensity: 0.25, side: THREE.DoubleSide, vertexColors: true });
   // Window glass: drawn after everything else, adding only its reflection (it transmits nearly all light).
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.04, metalness: 0.0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 2.2, vertexColors: true, side: THREE.DoubleSide });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.04, metalness: 0.0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 1.5, vertexColors: true, side: THREE.DoubleSide });
+  // Curtains glow with the lamp behind them; the shadows of people drift slowly about the far wall.
+  const curtainMat = new THREE.MeshBasicMaterial({ map: curtainTexture(), vertexColors: true, color: new THREE.Color(1.5, 1.2, 0.85), side: THREE.DoubleSide });
+  const shadowMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: shared ? shared.uTime : { value: 0 }, tSil: { value: silhouetteTexture() } },
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+uniform float uTime;
+varying vec2 vUv;
+varying float vDark;
+void main() {
+  vUv = uv;
+  vDark = color.g;
+  float s = color.r * 40.0;
+  // wander along the wall (the plane is vertical, so its tangent is the normal turned a quarter in plan)
+  vec3 tng = vec3(normal.z, 0.0, -normal.x);
+  float drift = sin(uTime * 0.17 + s) * 0.6 + sin(uTime * 0.11 + s * 1.7) * 0.4;
+  vec3 p = position + tng * drift * 0.16 + vec3(0.0, sin(uTime * 0.5 + s) * 0.01, 0.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`,
+    fragmentShader: /* glsl */ `
+uniform sampler2D tSil;
+varying vec2 vUv;
+varying float vDark;
+void main() {
+  float a = texture2D(tSil, vUv).a * clamp(vDark, 0.0, 1.0);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`,
+  });
+  const plaster = (c: number, n: number) => mats.surface('plaster', c, { roughness: 1, normalScale: n });
   const meshes: [Batch, THREE.Material, boolean, boolean][] = [
-    [P.rose, mats.surface('plaster', 0xc28479, { roughness: 1, normalScale: 0.8 }), true, true],
-    [P.ochre, mats.surface('plaster', 0xbf8e48, { roughness: 1, normalScale: 0.8 }), true, true],
-    [P.cream, mats.surface('plaster', 0xe4d9c2, { roughness: 1, normalScale: 0.5 }), true, true],
+    [P.rose, weathered(plaster(0xc28479, 0.8), 'plaster', { ground: SIDEWALK_Y }), true, true],
+    [P.ochre, weathered(plaster(0xbf8e48, 0.8), 'plaster', { ground: SIDEWALK_Y }), true, true],
+    [P.cream, weathered(plaster(0xe4d9c2, 0.5), 'plaster', { ground: SIDEWALK_Y, amount: 0.55 }), true, true],
     [P.creamPlain, mats.plain(0xffffff, 0.6), true, true],
     [P.tile, tileMat, false, true],
     [P.frames, mats.plain(0x2d3a36, 0.45, 0.5), true, true],
     [P.green, mats.plain(0x355a40, 0.7), true, true],
     [P.wood, mats.surface('planks', 0xffffff, { roughness: 0.75 }), true, true],
-    [P.iron, mats.iron, true, true],
+    [P.iron, weathered(mats.iron, 'iron', { amount: 0.7 }), true, true],
+    [P.curtain, curtainMat, false, false],
+    [P.shadow, shadowMat, false, false],
+    [P.leaf, mats.plain(0xffffff, 0.7), true, true],
     [P.tar, mats.surface('gravel', 0x2c2a28, { roughness: 1 }), true, true],
     [P.brick, mats.surface('ashlar', 0x7a4a3a, { roughness: 1 }), true, true],
     [P.roomA, roomMatA, false, false],

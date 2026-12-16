@@ -8,11 +8,26 @@ import { DEPTH_GLSL, FX_LIGHTS_GLSL, LAYER_FX, type FxLights, type SharedUniform
  * water reflects a little more at the diorama's viewing angles; the body is a murky green-brown.
  */
 
-export function buildCanalWater(shared: SharedUniforms, fx: FxLights, region: WaterRegion): Water {
+/** The canal's Water, with V-shaped wakes behind the boats and the ducks (origin xz at the bow, then the heading
+ *  scaled by how hard it moves, 0 … 1). */
+export interface CanalWater extends Water {
+  wakes: THREE.Vector4[];
+  /** Each wake's hull length (sets where its arms start and where the wash behind the stern begins). */
+  wakeLen: THREE.Vector3;
+  paddles: THREE.Vector4[];
+}
+
+export const WAKES = 3;
+export const PADDLES = 8;
+
+export function buildCanalWater(shared: SharedUniforms, fx: FxLights, region: WaterRegion): CanalWater {
   const ab = region.absorb ?? [1.1, 0.42, 0.34];
   const sc = region.scatter ?? [0.1, 0.26, 0.3];
   const normals = waterNormalTexture();
   const ripples = [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0));
+  const wakes = Array.from({ length: WAKES }, () => new THREE.Vector4(0, 0, 0, 0));
+  const paddles = Array.from({ length: PADDLES }, () => new THREE.Vector4(0, 0, 0, 0));
+  const wakeLen = new THREE.Vector3(6, 6, 3);
   const common = {
     ...shared,
     ...fx,
@@ -20,6 +35,9 @@ export function buildCanalWater(shared: SharedUniforms, fx: FxLights, region: Wa
     uAbsorb: { value: new THREE.Vector3(...ab) },
     uScatter: { value: new THREE.Vector3(...sc) },
     uRipples: { value: ripples },
+    uWakes: { value: wakes },
+    uWakeLen: { value: wakeLen },
+    uPaddles: { value: paddles },
   };
 
   const surfaceMat = new THREE.ShaderMaterial({
@@ -45,6 +63,9 @@ uniform vec2 uResolution, uNearFar;
 uniform vec3 uAbsorb, uScatter;
 uniform float uTime, uInReflection;
 uniform vec4 uRipples[4];
+uniform vec4 uWakes[${WAKES}];
+uniform vec3 uWakeLen;
+uniform vec4 uPaddles[${PADDLES}];
 varying vec3 vWorld;
 varying vec4 vRefl;
 ${DEPTH_GLSL}
@@ -71,24 +92,67 @@ void main() {
     float ring = sin(r * 22.0 - uTime * 5.0 + rp.z) * exp(-r * 2.2) * rp.w;
     s += d / max(r, 0.001) * ring * 0.35;
   }
+  // Wakes: two arms spreading at the Kelvin angle from each moving bow, crossed by little transverse waves, and
+  // a churned wash down the middle behind the stern. Strength rides in the heading's length.
+  float wash = 0.0;
+  for (int i = 0; i < ${WAKES}; i++) {
+    vec4 w = uWakes[i];
+    float sp = length(w.zw);
+    if (!(sp > 0.02)) continue;
+    vec2 dir = w.zw / sp;
+    vec2 d = vWorld.xz - w.xy;
+    float along = -dot(d, dir);
+    float across = dot(d, vec2(-dir.y, dir.x));
+    if (along < -0.3 || along > 14.0) continue;
+    float len = uWakeLen[i];
+    float a = max(along, 0.0);
+    float arm = abs(across) - (len * 0.1 + a * 0.34);
+    float fade = exp(-a * 0.22) * smoothstep(-0.3, 0.4, along) * sp;
+    float crest = exp(-arm * arm * 14.0) * fade;
+    float waves = sin(a * 17.0 - abs(across) * 5.0 - uTime * 2.6);
+    s += vec2(-dir.y, dir.x) * sign(across) * waves * crest * 0.32;
+    s -= dir * cos(a * 17.0 - uTime * 2.6) * crest * 0.12;
+    float behind = max(along - len, 0.0);
+    float churn = exp(-across * across * 3.5 / (1.0 + behind * 0.25)) * exp(-behind * 0.45) * smoothstep(len - 0.4, len + 0.4, along) * sp;
+    s += fine * churn * 0.9;
+    wash += churn * 0.5 + crest * 0.25;
+  }
+  // The ducks' little V wakes and the stir of their paddling.
+  for (int i = 0; i < ${PADDLES}; i++) {
+    vec4 w = uPaddles[i];
+    float sp = length(w.zw);
+    if (!(sp > 0.02)) continue;
+    vec2 dir = w.zw / sp;
+    vec2 d = vWorld.xz - w.xy;
+    float along = -dot(d, dir);
+    if (along < -0.1 || along > 2.0) continue;
+    float across = dot(d, vec2(-dir.y, dir.x));
+    float a = max(along, 0.0);
+    float arm = abs(across) - (0.05 + a * 0.36);
+    float crest = exp(-arm * arm * 900.0) * exp(-a * 2.2) * smoothstep(-0.1, 0.05, along) * sp;
+    s += vec2(-dir.y, dir.x) * sign(across) * sin(a * 60.0 - uTime * 6.0) * crest * 0.5;
+    wash += crest * 0.12;
+  }
   vec3 N = normalize(vec3(-s.x * 0.24, 1.0, -s.y * 0.24));
   vec3 V = normalize(cameraPosition - vWorld);
   float NdV = max(dot(N, V), 0.0);
-  float F = 0.075 + 0.925 * pow(1.0 - NdV, 4.0);
+  // A model's water is cast resin: a glossier mirror than real water at these angles, so the afterglow and the
+  // lanterns read in it the way they do on a still canal at dusk.
+  float F = 0.15 + 0.85 * pow(1.0 - NdV, 4.0);
 
   // Reflection: the mirrored scene, pushed about by the waves. Offsets are bigger along the view's vertical,
   // so lights draw long streaks down the water as they do on a real harbour at night.
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 fwd = normalize(vec3(-viewMatrix[0][2], 0.0, -viewMatrix[2][2]));
   vec3 Nd = N - vec3(0.0, 1.0, 0.0);
-  vec2 off = vec2(dot(Nd, right) * 0.035, dot(Nd, fwd) * 0.13);
+  vec2 off = vec2(dot(Nd, right) * 0.02, dot(Nd, fwd) * 0.075);
   vec2 ruv = vRefl.xy / vRefl.w + off;
   vec3 refl = vec3(0.0);
-  refl += texture2D(tRefl, ruv).rgb * 0.36;
-  refl += texture2D(tRefl, ruv + vec2(0.0, 0.006)).rgb * 0.22;
-  refl += texture2D(tRefl, ruv - vec2(0.0, 0.006)).rgb * 0.22;
-  refl += texture2D(tRefl, ruv + vec2(0.0, 0.014)).rgb * 0.1;
-  refl += texture2D(tRefl, ruv - vec2(0.0, 0.014)).rgb * 0.1;
+  refl += texture2D(tRefl, ruv).rgb * 0.46;
+  refl += texture2D(tRefl, ruv + vec2(0.0, 0.0035)).rgb * 0.2;
+  refl += texture2D(tRefl, ruv - vec2(0.0, 0.0035)).rgb * 0.2;
+  refl += texture2D(tRefl, ruv + vec2(0.0, 0.009)).rgb * 0.07;
+  refl += texture2D(tRefl, ruv - vec2(0.0, 0.009)).rgb * 0.07;
 
   // Refraction and absorption by the water between the surface and what lies under it.
   float surfZ = viewDist(gl_FragCoord.z, uNearFar.x, uNearFar.y);
@@ -122,8 +186,11 @@ void main() {
   glint *= sparkle;
 
   vec3 col = mix(body, refl, F) + glint;
-  // A faint line of foam where the water touches stone and timber.
+  // Warm pools on the water under the lanterns: light scattered just below the surface, strongest close by.
+  col += fxPointLight(vWorld - vec3(0.0, 0.25, 0.0), 2.4) * vec3(0.05, 0.034, 0.02) * (1.0 - F);
+  // A faint line of foam where the water touches stone and timber, and the wash behind the boats.
   float foam = (1.0 - smoothstep(0.0, 0.12, thick0)) * (0.6 + 0.4 * sin(uTime * 1.7 + vWorld.x * 9.0 + vWorld.z * 7.0));
+  foam += clamp(wash, 0.0, 1.0) * (0.5 + 0.5 * sparkle);
   col += foam * (uAmbient * 0.25 + fxPointLight(vWorld, 0.6) * 0.03);
   float alpha = smoothstep(0.0, 0.04, thick0);
   if (uInReflection > 0.5) alpha = 1.0;
@@ -226,5 +293,5 @@ void main() {
   const sides = new THREE.Mesh(sg, sideMat);
   sides.layers.set(LAYER_FX);
   sides.renderOrder = 0;
-  return { surface, sides, ripples };
+  return { surface, sides, ripples, wakes, wakeLen, paddles };
 }

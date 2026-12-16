@@ -1,15 +1,18 @@
 import * as THREE from 'three';
-import type { SceneBuild, SceneContext } from '../scene';
-import { buildAtmosphere } from '../world/atmosphere';
-import { buildBuildings } from '../world/buildings';
-import { buildFiesta } from '../world/fiesta';
-import { buildGround } from '../world/ground';
-import { buildHarbour } from '../world/harbour';
-import { buildLighthouse } from '../world/lighthouse';
-import { buildLights } from '../world/lights';
-import { buildPeople } from '../world/people';
-import { NIGHT_HARBOUR, buildEnvironment, buildSky } from '../world/sky';
-import { buildWater } from '../world/water';
+import type { SceneBuild, SceneContext } from '../../scene';
+import { buildAtmosphere } from '../../world/atmosphere';
+import { buildBuildings } from '../../world/buildings';
+import { buildFiesta } from '../../world/fiesta';
+import { buildGround } from '../../world/ground';
+import { buildHarbour } from '../../world/harbour';
+import { buildLighthouse } from '../../world/lighthouse';
+import { buildLights } from '../../world/lights';
+import { buildPeople } from '../../world/people';
+import { NIGHT_HARBOUR, buildEnvironment, buildSky } from '../../world/sky';
+import { buildWater } from '../../world/water';
+import { signAtlas } from './art';
+import { buildInterior } from './interior';
+import { buildQuayDressing } from './quay';
 
 const NEON_FONT = '700 200px Caveat, "Brush Script MT", cursive';
 
@@ -32,11 +35,17 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const water = buildWater(shared, fx);
   scene.add(water.surface, water.sides);
 
-  const buildings = buildBuildings(mats, lights, NEON_FONT);
+  // Signs, boards and photographs share one painted sheet (and one draw call), gathered from every part below.
+  const atlas = signAtlas();
+  const dressing = buildQuayDressing(mats, atlas);
+  scene.add(dressing.group);
+  pickables.push(...dressing.pickables);
+
+  const buildings = buildBuildings(mats, lights, NEON_FONT, shared);
   scene.add(buildings.group);
   pickables.push(...buildings.pickables);
 
-  const harbour = buildHarbour(mats, lights, water);
+  const harbour = buildHarbour(mats, lights, water, atlas);
   scene.add(harbour.group);
   pickables.push(...harbour.pickables);
 
@@ -44,7 +53,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(lighthouse.group);
   pickables.push(...lighthouse.pickables);
 
-  const fiesta = buildFiesta(mats, lights, shared);
+  const interior = buildInterior(mats, shared, atlas, dressing.signs);
+  scene.add(interior.group);
+
+  const fiesta = buildFiesta(mats, lights, shared, { batch: dressing.signs, atlas });
   scene.add(fiesta.group);
   pickables.push(...fiesta.pickables);
 
@@ -54,6 +66,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
 
   const atmosphere = buildAtmosphere(shared, fx, buildings.spots, fiesta.spots);
   scene.add(atmosphere.group);
+  dressing.finish();
 
   return {
     parts: [
@@ -66,6 +79,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       fiesta,
       people,
       atmosphere,
+      dressing,
+      interior,
     ],
     pickables,
     view: { target: new THREE.Vector3(0.6, 2.2, 0.2), azimuth: -0.58, polar: 1.0, distance: 50 },

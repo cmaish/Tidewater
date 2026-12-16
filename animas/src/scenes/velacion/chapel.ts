@@ -1,5 +1,6 @@
 import { THREE, Batch, M, boxUp, lathe, rng, smooth, type SharedUniforms } from '../../common';
 import type { Props } from './props';
+import { lancet, roseDisc } from './graves';
 import { FRONT_Z, ground } from './terrain';
 
 /**
@@ -94,8 +95,16 @@ export function buildChapel(shared: SharedUniforms, p: Props, stone: Batch): Cha
     p.paint.add(new THREE.SphereGeometry(0.06, 8, 6), M(cx + s * (fw / 2 - 0.12), y0 + 0.15 + H + 0.72, front - 0.05), { color: lime });
   }
   p.paint.add(new THREE.TorusGeometry(0.29, 0.045, 6, 22), M(cx, y0 + 0.15 + ocY, front + 0.07), { color: ochre });
-  // the oculus' glass, warm from the candles inside
-  p.glow.add(new THREE.CircleGeometry(0.26, 18), M(cx, y0 + 0.15 + ocY, front - fd + 0.08), { color: new THREE.Color(0xff8a30).multiplyScalar(0.07) });
+  // the oculus: a rose of coloured glass, lit by the candles inside
+  p.stained.add(roseDisc(0.27), M(cx, y0 + 0.15 + ocY, front - fd + 0.08), { color: new THREE.Color(1.5, 1.25, 1.0) });
+  // tall lancet windows down both sides of the nave, glowing faintly, in ochre surrounds
+  for (const sx of [-1, 1])
+    for (const wz of [front - 1.55, front - 2.4]) {
+      const wx = cx + sx * (w / 2 + 0.004);
+      p.paint.add(lancet(0.5, 1.1), M(wx, y0 + 1.2, wz, sx * Math.PI / 2), { color: ochre });
+      p.stained.add(lancet(0.36, 0.95), M(wx + sx * 0.006, y0 + 1.27, wz, sx * Math.PI / 2), { color: new THREE.Color(0.9, 0.75, 0.6) });
+      p.paint.add(boxUp(0.6, 0.06, 0.1).rotateY(Math.PI / 2), M(wx + sx * 0.03, y0 + 1.14, wz), { color: lime2 });
+    }
   // an iron cross on the gable
   p.iron.add(boxUp(0.05, 0.55, 0.05), M(cx, y0 + 0.15 + H + 1.5, front - fd / 2 + 0.05));
   p.iron.add(new THREE.BoxGeometry(0.3, 0.05, 0.05), M(cx, y0 + 0.15 + H + 1.88, front - fd / 2 + 0.05));
@@ -163,6 +172,21 @@ export function buildChapel(shared: SharedUniforms, p: Props, stone: Batch): Cha
   stone.add(boxUp(tw + 0.3, 0.55, tw + 0.3), M(tx, y0 - 0.35, tz), { uv: 1.2, color: 0xa49a88 });
   p.paint.add(boxUp(tw, shaft, tw), M(tx, y0 + 0.15, tz), { uv: 1.2, shade: wallShade });
   p.paint.add(boxUp(tw + 0.14, 0.12, tw + 0.14), M(tx, y0 + 0.15 + shaft, tz), { color: ochre });
+  // quoins of dressed stone up the shaft's corners, long and short in turn; two string courses
+  for (let k = 0; k < 11; k++) {
+    const qy = y0 + 0.2 + k * 0.36;
+    const long = k % 2 === 0;
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const a = long ? 0.3 : 0.16;
+        const b = long ? 0.16 : 0.3;
+        p.carved.add(boxUp(a, 0.3, b), M(tx + sx * (tw / 2 - a / 2 + 0.015), qy, tz + sz * (tw / 2 - b / 2 + 0.015)), { color: 0xc8bca4 });
+      }
+  }
+  for (const f of [0.36, 0.68]) p.paint.add(boxUp(tw + 0.08, 0.07, tw + 0.08), M(tx, y0 + 0.15 + shaft * f, tz), { color: ochre });
+  // a round window high on the front, dark, in an ochre ring
+  p.paint.add(new THREE.CircleGeometry(0.13, 14), M(tx, y0 + 0.15 + shaft * 0.82, tz + tw / 2 + 0.006), { color: 0x141210 });
+  p.paint.add(new THREE.TorusGeometry(0.15, 0.03, 5, 16), M(tx, y0 + 0.15 + shaft * 0.82, tz + tw / 2 + 0.01), { color: ochre });
   // a slit window on the front
   p.paint.add(boxUp(0.12, 0.5, 0.02), M(tx, y0 + 2.2, tz + tw / 2 + 0.005), { color: 0x141210 });
   // belfry: four piers, open arches on every side, a band over them
@@ -177,6 +201,20 @@ export function buildChapel(shared: SharedUniforms, p: Props, stone: Batch): Cha
     p.paint.add(new THREE.BoxGeometry(tw - 0.4, 0.3, 0.12), M(tx + ox * 1.0, by + bh - 0.12, tz + oz * 1.0, a), { color: lime });
   }
   p.paint.add(boxUp(tw + 0.12, 0.12, tw + 0.12), M(tx, by + bh, tz), { color: ochre });
+  // a little balustrade across the foot of each arch, and a finial on each corner of the belfry
+  const baluster = lathe([[0, 0], [0.025, 0], [0.02, 0.04], [0.03, 0.1], [0.015, 0.17], [0.022, 0.2], [0, 0.2]], 8);
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2;
+    const ox = Math.sin(a) * (tw / 2 - 0.08);
+    const oz = Math.cos(a) * (tw / 2 - 0.08);
+    for (let i = 0; i < 5; i++) {
+      const u = (i / 4 - 0.5) * (tw - 0.62);
+      p.paint.add(baluster, M(tx + ox + Math.cos(a) * u, by, tz + oz - Math.sin(a) * u), { color: lime2 });
+    }
+    p.paint.add(new THREE.BoxGeometry(tw - 0.44, 0.05, 0.1), M(tx + ox, by + 0.225, tz + oz, a), { color: ochre });
+  }
+  const finial = lathe([[0, 0], [0.07, 0], [0.07, 0.04], [0.04, 0.07], [0.06, 0.14], [0.03, 0.2], [0.012, 0.3], [0, 0.32]], 10);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.paint.add(finial, M(tx + sx * (tw / 2 - 0.02), by + bh + 0.12, tz + sz * (tw / 2 - 0.02)), { color: lime });
   // cupola: an octagonal drum, a little dome tiled blue and white, a lantern, an iron cross
   p.paint.add(new THREE.CylinderGeometry(0.42, 0.48, 0.3, 8).translate(0, 0.15, 0), M(tx, by + bh + 0.12, tz, Math.PI / 8), { color: lime });
   p.tiles.add(lathe([[0.46, 0], [0.44, 0.15], [0.36, 0.33], [0.22, 0.45], [0.08, 0.5], [0, 0.51]], 16), M(tx, by + bh + 0.42, tz), { color: 0x4a7aa8, uv: 5 });

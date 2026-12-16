@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { B, Batch, M, sitThighs, townsfolk, type Figure, type Style } from '../../common';
-import { CAR } from './car';
-import { CINE_MID, STREET_Y, WALK_Y, groundY } from './layout';
+import type { CafeInside } from './cafe';
+import { CINE_MID, FACADE_Z, WALK_Y, groundY } from './layout';
+import type { Street } from './street';
 import { R, atlasPlane } from './paint';
 
 export interface Folk {
   group: THREE.Group;
   pickables: THREE.Object3D[];
+  /** Figures indoors (the café, the kiosk, the telephone box): they cast no shadows and stay out of the mirror. */
+  indoor: THREE.Object3D[];
   update(t: number, dt: number): void;
 }
 
@@ -95,7 +98,7 @@ class Route {
  * one at the booth, the cashier under her lamp, the usher at the doors, the newspaper seller under the café's
  * awning, someone dashing across with a paper over their head, and a cat sheltering under the car.
  */
-export function buildFolk(atlas: THREE.Texture): Folk {
+export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; street: Street }): Folk {
   const tf = townsfolk();
   const umbrellaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1.4 });
   const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
@@ -103,16 +106,26 @@ export function buildFolk(atlas: THREE.Texture): Folk {
   const tmp = new THREE.Vector3();
   const black = umbrellaGeometry(0x0b0b0d);
 
-  /** An umbrella held in a figure's right hand, kept upright (tilted a little into the rain). */
+  /** Where a figure's fist is: in the hand, just below the knuckles. */
+  const fist = (f: Figure, side: 'L' | 'R', out: THREE.Vector3) => {
+    const hand = f.bones[side === 'R' ? B.handR : B.handL];
+    if (hand) return hand.localToWorld(out.set(0, -0.05, 0.012));
+    return f.bones[side === 'R' ? B.foreR : B.foreL].localToWorld(out.set(0, -0.25, 0));
+  };
+  /** An umbrella held in a figure's right hand, kept upright (tilted a little into the rain): the fist round its shaft. */
   const umbrella = (f: Figure, geo = black) => {
     const u = new THREE.Mesh(geo, umbrellaMat);
     u.castShadow = true;
     tf.group.add(u);
+    f.hold?.('R', 1);
+    const up = new THREE.Vector3();
     return (tilt = 0.08, heading = 0) => {
       f.mesh.updateMatrixWorld(true);
-      f.bones[B.foreR].localToWorld(tmp.set(0, -0.25, 0.0));
-      u.position.copy(tmp);
+      fist(f, 'R', tmp);
       u.rotation.set(Math.cos(heading) * tilt, 0, -Math.sin(heading) * tilt);
+      // The grip is a hand's breadth up the shaft from the crook.
+      up.set(0, 0.11, 0).applyEuler(u.rotation);
+      u.position.copy(tmp).sub(up);
     };
   };
 
@@ -133,11 +146,11 @@ export function buildFolk(atlas: THREE.Texture): Folk {
 
   // --- Walkers under umbrellas. ---
   const walkers: { style: Style; pts: THREE.Vector3[]; speed: number; pauses: number[]; geo?: THREE.BufferGeometry; start: number }[] = [
-    { style: { jacket: 0x1c2028, trousers: 0x14161a, hat: 'fedora', hatColor: 0x1a1a1c, scale: 1.0 }, pts: [v3(-9.2, 9.15), v3(9.2, 9.15)], speed: 1.05, pauses: [2, 2], start: 0 },
-    { style: { jacket: 0x4a3c2a, trousers: 0x2a2420, hat: 'fedora', hatColor: 0x3a3026, band: 0x1a1410, scale: 0.98 }, pts: [v3(6.3, 0.0), v3(-9.2, 0.0)], speed: 0.95, pauses: [1.5, 2.5], start: 3 },
+    { style: { jacket: 0x1c2028, trousers: 0x14161a, hat: 'fedora', hatColor: 0x1a1a1c, scale: 1.0 }, pts: [v3(-1.5, 9.2), v3(9.2, 9.2)], speed: 1.05, pauses: [2.5, 2], start: 0 },
+    { style: { jacket: 0x4a3c2a, trousers: 0x2a2420, hat: 'fedora', hatColor: 0x3a3026, band: 0x1a1410, scale: 0.98 }, pts: [v3(6.3, -0.15), v3(-9.2, -0.15)], speed: 0.95, pauses: [1.5, 2.5], start: 3 },
     {
       style: { jacket: 0x3a1420, trousers: 0x1a1012, dress: 0x3a1420, ruffle: 0x1a0a0e, hat: 'rebozo', hatColor: 0x2a1418, scale: 0.94, sugar: 0xc8304a },
-      pts: [v3(-8.3, 9.3), v3(-8.3, 7.55), v3(-7.0, 0.7), v3(-6.9, -1.5)],
+      pts: [v3(-9.3, 8.75), v3(-8.4, 7.55), v3(-7.0, 0.7), v3(-6.9, -1.5)],
       speed: 0.9,
       pauses: [3, 0, 0, 4],
       geo: umbrellaGeometry(0x5a0c16),
@@ -310,10 +323,177 @@ export function buildFolk(atlas: THREE.Texture): Folk {
     b[B.head].rotation.set(-0.1 * run, dash.moving ? 0 : Math.sin(t * 2) * 0.3, 0);
   });
 
-  // --- The cat under the car. ---
+  // --- At the kiosk: the seller leaning on his counter, a customer under the brow leafing through a magazine. ---
+  const { street, cafe } = extra;
+  const kseller = tf.figure({ jacket: 0x2a3a2a, trousers: 0x1a1a18, shirt: 0xd8d0bc, vest: true, hat: 'none', scale: 0.95 }, street.seller.x, street.seller.y, street.seller.z, 0);
+  const kcap = flatCap.clone();
+  tf.attach(kseller.bones[B.head], kcap);
+  tf.animate((t) => {
+    kseller.rest();
+    const b = kseller.bones;
+    const c = (t % 11) / 11;
+    const hand = Math.sin(Math.min(1, Math.max(0, (c - 0.55) / 0.3)) * Math.PI);
+    b[B.spine].rotation.x = 0.18;
+    b[B.armL].rotation.set(-0.75, 0, 0.12);
+    b[B.foreL].rotation.set(-0.9, 0, 0);
+    b[B.armR].rotation.set(-0.7 - 0.5 * hand, 0, -0.1);
+    b[B.foreR].rotation.set(-0.95 + 0.6 * hand, 0, 0);
+    b[B.head].rotation.set(-0.05, Math.sin(t * 0.4) * 0.35, 0);
+    if (b[B.jaw]) b[B.jaw].rotation.x = hand * Math.max(0, Math.sin(t * 9)) * 0.25;
+  });
+  const browser = tf.figure({ jacket: 0x3a2a3a, trousers: 0x2a2228, dress: 0x3a2a3a, ruffle: 0x221624, hat: 'flowers', hatColor: 0x5a1a2a, scale: 0.94, sugar: 0xd8a030 }, street.browser.x, street.browser.y, street.browser.z, -Math.PI / 2 - 0.2);
+  const mag = new THREE.Mesh(atlasPlane(0.22, 0.3, R.mags[3]), paperMat);
+  mag.position.set(-0.02, -0.07, 0.07);
+  mag.rotation.set(-0.9, Math.PI, 0.2);
+  tf.attach(browser.bones[B.handL] ?? browser.bones[B.foreL], mag);
+  const browserUmb = umbrella(browser, umbrellaGeometry(0x1e3a5a));
+  tf.animate((t) => {
+    browser.rest();
+    const b = browser.bones;
+    b[B.armL].rotation.set(-0.7, 0, -0.15);
+    b[B.foreL].rotation.set(-1.25 + Math.sin(t * 0.7) * 0.05, 0, 0.3);
+    holdUmbrella(browser, t, 0.05);
+    b[B.head].rotation.set(0.42, -0.15 + Math.sin(t * 0.21) * 0.1, 0);
+    b[B.spine].rotation.x = 0.06;
+    b[B.hips].position.x += Math.sin(t * 0.3) * 0.01;
+    browserUmb(0.22, browser.mesh.rotation.y + Math.PI);
+  });
+
+  // --- In the telephone box: someone talking, handset to the skull, the other hand on the shelf. ---
+  const caller = tf.figure({ jacket: 0x5a4a32, trousers: 0x2a241c, shirt: 0xe0d8c4, tie: 0x6a1a14, hat: 'fedora', hatColor: 0x4a3c2a, band: 0x1a1410, scale: 0.97 }, street.caller.x, street.caller.y, street.caller.z, Math.PI);
+  const handset = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.15, 3, 8), new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.3 }));
+  handset.position.set(0.0, -0.06, 0.03);
+  handset.rotation.set(0, 0, 0.2);
+  tf.attach(caller.bones[B.handR] ?? caller.bones[B.foreR], handset);
+  tf.animate((t) => {
+    caller.rest();
+    const b = caller.bones;
+    b[B.armR].rotation.set(-0.35, 0.0, -0.55);
+    b[B.foreR].rotation.set(-2.25, 0.35, 0);
+    if (b[B.handR]) b[B.handR].rotation.set(0.2, 0, 0.3);
+    b[B.armL].rotation.set(-0.55 - Math.max(0, Math.sin(t * 0.8)) * 0.25, 0, 0.1);
+    b[B.foreL].rotation.set(-1.1, 0, 0);
+    b[B.head].rotation.set(0.12, -0.25 + Math.sin(t * 0.5) * 0.08, -0.12);
+    b[B.spine].rotation.z = Math.sin(t * 0.33) * 0.03;
+    if (b[B.jaw]) b[B.jaw].rotation.x = Math.max(0, Math.sin(t * 7.0) * Math.sin(t * 1.3)) * 0.3;
+  });
+
+  // --- In the café: a couple at the front table, a reader at the next, the waiter behind the counter. ---
+  const sitAt = (f: Figure, seat: { p: THREE.Vector3; ry: number }) => {
+    const sc = f.mesh.scale.y;
+    const back = new THREE.Vector3(Math.sin(seat.ry), 0, Math.cos(seat.ry)).multiplyScalar(-0.06);
+    f.mesh.position.set(seat.p.x + back.x, seat.p.y + 0.07 - 0.9 * sc, seat.p.z + back.z);
+    f.mesh.rotation.y = seat.ry;
+  };
+  const sitters: Style[] = [
+    { jacket: 0x2a3a5a, trousers: 0x1a1e28, shirt: 0xe8e0d0, tie: 0x8a2a1a, hat: 'none', scale: 0.98 },
+    { jacket: 0x6a2a3a, trousers: 0x2a1a20, dress: 0x6a2a3a, ruffle: 0x3a1018, hat: 'none', scale: 0.93, sugar: 0x3ab0a0 },
+    { jacket: 0x3a3a34, trousers: 0x22221e, shirt: 0xd8d0c0, hat: 'fedora', hatColor: 0x2a2a26, scale: 1.0 },
+  ];
+  const seatIdx = [0, 1, 3];
+  const seated = sitters.map((st, i) => {
+    const f = tf.figure(st, 0, 0, 0, 0);
+    sitAt(f, cafe.seats[seatIdx[i]]);
+    return f;
+  });
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.026, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.3 }));
+  cup.position.set(0, -0.06, 0.03);
+  tf.attach(seated[0].bones[B.handR] ?? seated[0].bones[B.foreR], cup);
+  const paper = new THREE.Mesh(atlasPlane(0.44, 0.3, R.paper), paperMat);
+  paper.position.set(-0.17, -0.06, 0.06);
+  paper.rotation.set(-1.3, 0, 0);
+  tf.attach(seated[2].bones[B.handL] ?? seated[2].bones[B.foreL], paper);
+  tf.animate((t) => {
+    for (const f of seated) {
+      f.rest();
+      sitThighs(f.bones, Math.PI / 2 - 0.08);
+    }
+    // He sips, now and then; she talks with her hands.
+    const [a, w, r] = seated.map((f) => f.bones);
+    const sip = Math.max(0, Math.sin(t * 0.35)) ** 6;
+    a[B.spine].rotation.x = 0.12;
+    a[B.armR].rotation.set(-0.55 - 0.5 * sip, 0, 0.12 + 0.1 * sip);
+    a[B.foreR].rotation.set(-1.2 - 0.9 * sip, 0, 0.1);
+    a[B.armL].rotation.set(-0.5, 0, -0.08);
+    a[B.foreL].rotation.set(-1.0, 0, 0.2);
+    a[B.head].rotation.set(0.05 - 0.2 * sip, Math.sin(t * 0.3) * 0.15, 0);
+    const talk = Math.sin(t * 1.7) * 0.5 + 0.5;
+    w[B.spine].rotation.x = 0.08;
+    w[B.armL].rotation.set(-0.6 - 0.25 * talk, 0, 0.15);
+    w[B.foreL].rotation.set(-1.3 + 0.3 * Math.sin(t * 2.3), 0.3 * talk, 0);
+    w[B.armR].rotation.set(-0.5, 0, -0.1);
+    w[B.foreR].rotation.set(-1.1, 0, -0.2);
+    w[B.head].rotation.set(0.0, Math.sin(t * 0.6) * 0.2, Math.sin(t * 0.9) * 0.08);
+    if (w[B.jaw]) w[B.jaw].rotation.x = Math.max(0, Math.sin(t * 8.0)) * talk * 0.28;
+    r[B.spine].rotation.x = 0.05;
+    r[B.armL].rotation.set(-0.85, 0, -0.25);
+    r[B.foreL].rotation.set(-1.0, 0, 0.45);
+    r[B.armR].rotation.set(-0.85, 0, 0.25);
+    r[B.foreR].rotation.set(-1.0, 0, -0.45);
+    r[B.head].rotation.set(0.35, Math.sin(t * 0.15) * 0.1, 0);
+  });
+  const waiter = tf.figure({ jacket: 0x1a1a1a, trousers: 0x141414, shirt: 0xf0ece0, bowtie: true, vest: true, apron: 0xece6d8, hat: 'none', scale: 1.0 }, cafe.counter.x, cafe.counter.y, cafe.counter.z, 0);
+  const glassMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0xc8d8d8, roughness: 0.05, transparent: true, opacity: 0.6 }));
+  glassMesh.position.set(0, -0.07, 0.03);
+  tf.attach(waiter.bones[B.handL] ?? waiter.bones[B.foreL], glassMesh);
+  let wpos = 0;
+  tf.animate((t, dt) => {
+    waiter.rest();
+    const b = waiter.bones;
+    // Polishing a glass, drifting along the counter now and then.
+    const target = Math.sin(t * 0.13) > 0.3 ? 0.9 : Math.sin(t * 0.13) < -0.5 ? -0.8 : 0;
+    const dx = target - wpos;
+    wpos += Math.sign(dx) * Math.min(Math.abs(dx), dt * 0.6);
+    const walking = Math.abs(dx) > 0.02;
+    waiter.mesh.position.x = cafe.counter.x + wpos;
+    walkPose(waiter, t * 7, walking, 0.6);
+    b[B.armL].rotation.set(-0.9, 0, -0.2);
+    b[B.foreL].rotation.set(-0.9, 0, 0.5);
+    b[B.armR].rotation.set(-0.85, 0, 0.2);
+    b[B.foreR].rotation.set(-1.0 + Math.sin(t * 6) * 0.12, Math.sin(t * 6) * 0.3, -0.4);
+    b[B.head].rotation.set(0.25, Math.sin(t * 0.27) * 0.4, 0);
+  });
+
+  // --- Two more in the queue for the late show, under the marquee. ---
+  const queue: [Style, number, number][] = [
+    [{ jacket: 0x2a2a3a, trousers: 0x18181e, shirt: 0xe0d8c8, tie: 0x2a4a6a, hat: 'fedora', hatColor: 0x1e1e26, scale: 1.02 }, CINE_MID + 1.15, -1.32],
+    [{ jacket: 0x5a3a2a, trousers: 0x2a1e18, dress: 0x5a3a2a, ruffle: 0x2a1810, hat: 'rebozo', hatColor: 0x3a2418, scale: 0.92, sugar: 0xe06a2a }, CINE_MID + 1.8, -1.5],
+  ];
+  const queueFigs: Figure[] = [];
+  queue.forEach(([st, x, z], i) => {
+    const f = tf.figure(st, x, WALK_Y, z, -Math.PI / 2 + (i ? 0.25 : 0.05));
+    queueFigs.push(f);
+    if (i === 0) {
+      const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.008, 0.88, 8).translate(0, -0.4, 0), umbrellaMat);
+      const cg = cane.geometry as THREE.BufferGeometry;
+      cg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cg.attributes.position.count * 3).fill(0.05), 3));
+      cane.rotation.set(0.2, 0, 0.1);
+      tf.attach(f.bones[B.handR] ?? f.bones[B.foreR], cane);
+    }
+    tf.animate((t) => {
+      f.rest();
+      const b = f.bones;
+      if (i === 0) {
+        b[B.armR].rotation.set(-0.12, 0, 0.02);
+        b[B.foreR].rotation.set(-0.35, 0, 0);
+        b[B.armL].rotation.set(-0.1, 0, 0.12);
+        b[B.head].rotation.set(-0.15 + Math.sin(t * 0.2) * 0.1, Math.sin(t * 0.33) * 0.3, 0);
+      } else {
+        // Arms folded against the damp.
+        b[B.armL].rotation.set(-0.45, 0, -0.25);
+        b[B.foreL].rotation.set(-1.7, 0, 0.5);
+        b[B.armR].rotation.set(-0.45, 0, 0.25);
+        b[B.foreR].rotation.set(-1.7, 0, -0.5);
+        b[B.head].rotation.set(0.05, Math.sin(t * 0.25 + 2) * 0.4 - 0.2, 0);
+        b[B.hips].position.x += Math.sin(t * 0.4) * 0.012;
+      }
+    });
+  });
+
+  // --- The cat on the café's doorstep. ---
   const cat = buildCat();
-  cat.group.position.set(CAR.x - 0.55, STREET_Y, CAR.z + 0.86);
-  cat.group.rotation.y = 0.5;
+  cat.group.position.set(6.12, WALK_Y + 0.005, FACADE_Z + 0.32);
+  cat.group.rotation.y = 0.35;
   tf.group.add(cat.group);
   tf.animate((t) => {
     cat.tail.rotation.y = Math.sin(t * 1.3) * 0.5 + Math.sin(t * 3.1) * 0.12;
@@ -322,42 +502,69 @@ export function buildFolk(atlas: THREE.Texture): Folk {
     cat.head.rotation.z = Math.sin(t * 0.5) * 0.05;
   });
 
-  return { group: tf.group, pickables: [...tf.pickables, cat.group], update: (t, dt) => tf.update(t, dt) };
+  const indoor = [kseller, caller, waiter, cashier, ...seated].map((f) => f.mesh);
+  for (const m of indoor) m.traverse((o) => (o.castShadow = false));
+  // Those standing on the dry terrazzo under the marquee are hidden from the wet street's mirror by the canopy.
+  indoor.push(man.mesh, woman.mesh, usher.mesh, ...queueFigs.map((f) => f.mesh));
+  return { group: tf.group, pickables: [...tf.pickables, cat.group], indoor, update: (t, dt) => tf.update(t, dt) };
 }
 
-/** A small black cat, sitting tidily with its tail round it; head and tail move. Its eyes catch the headlamps. */
+/** A ginger tabby with a white bib and socks, sitting tidily with its tail round it; head and tail move. Its eyes catch the light. */
 function buildCat(): { group: THREE.Group; head: THREE.Object3D; tail: THREE.Object3D } {
-  const fur = new THREE.MeshStandardMaterial({ color: 0x2c2926, roughness: 0.7 });
+  const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+  const GINGER = 0xc4722e;
+  const DARK = 0x8a4416;
+  const WHITE = 0xece4d6;
   const group = new THREE.Group();
   const body = new Batch();
-  body.add(new THREE.SphereGeometry(1, 14, 10), M(0, 0.12, -0.03, 0, -0.35, 0, 0.085, 0.13, 0.11));
-  body.add(new THREE.SphereGeometry(1, 12, 8), M(0, 0.06, -0.07, 0, 0, 0, 0.1, 0.07, 0.12));
+  body.add(new THREE.SphereGeometry(1, 16, 12), M(0, 0.12, -0.03, 0, -0.35, 0, 0.085, 0.13, 0.11), { color: GINGER });
+  body.add(new THREE.SphereGeometry(1, 14, 10), M(0, 0.06, -0.07, 0, 0, 0, 0.1, 0.07, 0.12), { color: GINGER });
+  body.add(new THREE.SphereGeometry(1, 12, 8), M(0, 0.14, 0.035, 0, -0.3, 0, 0.055, 0.08, 0.05), { color: WHITE });
+  // Tabby stripes round the back and haunches.
+  for (let i = 0; i < 5; i++) body.add(new THREE.TorusGeometry(1, 0.06, 4, 16, Math.PI), M(0, 0.07 + i * 0.035, -0.06 - i * 0.004, Math.PI / 2, -0.35 + i * 0.05, Math.PI / 2, 0.087 + (i < 2 ? 0.012 : 0), 0.087, 0.112), { color: DARK });
   for (const s of [-1, 1]) {
-    body.add(new THREE.CapsuleGeometry(0.018, 0.13, 3, 6), M(s * 0.035, 0.08, 0.05, 0, 0.12));
-    body.add(new THREE.SphereGeometry(0.022, 8, 6), M(s * 0.035, 0.012, 0.07, 0, 0, 0, 1, 0.6, 1.3));
+    body.add(new THREE.CapsuleGeometry(0.018, 0.13, 3, 6), M(s * 0.035, 0.08, 0.05, 0, 0.12), { color: GINGER });
+    body.add(new THREE.SphereGeometry(0.022, 8, 6), M(s * 0.035, 0.012, 0.07, 0, 0, 0, 1, 0.6, 1.3), { color: WHITE });
+    body.add(new THREE.SphereGeometry(0.03, 8, 6), M(s * 0.06, 0.02, -0.08, 0, 0, 0, 0.9, 0.55, 1.6), { color: WHITE });
   }
   const bm = new THREE.Mesh(body.geometry(), fur);
   group.add(bm);
   const head = new THREE.Group();
   head.position.set(0, 0.24, 0.03);
   const hb = new Batch();
-  hb.add(new THREE.SphereGeometry(0.058, 14, 10), M(0, 0, 0, 0, 0, 0, 1.05, 0.92, 0.95));
-  hb.add(new THREE.SphereGeometry(0.03, 8, 6), M(0, -0.018, 0.045, 0, 0, 0, 1.1, 0.8, 0.9));
-  for (const s of [-1, 1]) hb.add(new THREE.ConeGeometry(0.024, 0.05, 4), M(s * 0.034, 0.055, -0.005, 0, 0, -s * 0.25));
+  hb.add(new THREE.SphereGeometry(0.058, 16, 12), M(0, 0, 0, 0, 0, 0, 1.05, 0.92, 0.95), { color: GINGER });
+  hb.add(new THREE.SphereGeometry(0.03, 10, 8), M(0, -0.018, 0.045, 0, 0, 0, 1.1, 0.8, 0.9), { color: WHITE });
+  hb.add(new THREE.SphereGeometry(0.007, 6, 4), M(0, -0.006, 0.075), { color: 0xc86a6a });
+  for (const s of [-1, 1]) {
+    hb.add(new THREE.ConeGeometry(0.024, 0.05, 4), M(s * 0.034, 0.055, -0.005, 0, 0, -s * 0.25), { color: GINGER });
+    hb.add(new THREE.ConeGeometry(0.014, 0.03, 4), M(s * 0.033, 0.05, 0.002, 0, 0, -s * 0.25), { color: 0xd89a8a });
+    for (let k = 0; k < 3; k++) hb.add(new THREE.BoxGeometry(0.06, 0.0015, 0.0015), M(s * 0.05, -0.022 + k * 0.006, 0.055, s * 0.3, 0, s * (k - 1) * 0.15), { color: WHITE });
+  }
+  for (let k = 0; k < 3; k++) hb.add(new THREE.BoxGeometry(0.008, 0.025, 0.004), M((k - 1) * 0.014, 0.04, 0.046, 0, -0.5, 0), { color: DARK });
   const hm = new THREE.Mesh(hb.geometry(), fur);
   head.add(hm);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 3.2, 0.9) });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.9, 0.5) });
   for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), eyeMat);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 6), eyeMat);
     e.position.set(s * 0.022, 0.008, 0.05);
+    e.scale.set(1, 0.7, 1);
     head.add(e);
   }
   group.add(head);
   const tail = new THREE.Group();
   tail.position.set(0, 0.03, -0.14);
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.08, -0.01, -0.03), new THREE.Vector3(0.14, -0.015, 0.06), new THREE.Vector3(0.12, -0.015, 0.16)]);
-  const tm = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.014, 5), fur);
-  tail.add(tm);
+  const tg = new THREE.TubeGeometry(curve, 16, 0.015, 6);
+  const tc = new Float32Array(tg.attributes.position.count * 3);
+  const g = new THREE.Color(GINGER);
+  const d = new THREE.Color(DARK);
+  const uv = tg.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < tg.attributes.position.count; i++) {
+    const c = Math.sin(uv.getX(i) * 40) > 0.3 ? d : g;
+    tc.set([c.r, c.g, c.b], i * 3);
+  }
+  tg.setAttribute('color', new THREE.BufferAttribute(tc, 3));
+  tail.add(new THREE.Mesh(tg, fur));
   group.add(tail);
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;

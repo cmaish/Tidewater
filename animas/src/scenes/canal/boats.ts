@@ -1,6 +1,7 @@
-import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, tubeAlong, type Figure, type Halos, type Materials, type Rig, type SharedUniforms, type Style, type Townsfolk, type Water } from '../../common';
+import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, tubeAlong, type Figure, type Halos, type Materials, type Rig, type SharedUniforms, type Style, type Townsfolk } from '../../common';
 import { LANDING, LANE_MID, LANE_MOORED, LANE_SOUTH, WY, ground } from './layout';
-import { hullBandTexture, nameBoardTexture, type BoardPaint } from './paint';
+import { PAPER, hullBandTexture, hullWearTexture, nameBoardTexture, type BoardPaint } from './paint';
+import type { CanalWater } from './water';
 
 /**
  * The pleasure boats: long flat-bottomed punts under painted canopies, each with its name on a flowered arch over
@@ -21,6 +22,8 @@ interface Spec {
   cloth: number;
   chairs: number[];
   band: string;
+  /** Seats laid for supper (plates, cups and the rest on the table in front of them). */
+  dinner?: number[];
 }
 
 const SPECS: Spec[] = [
@@ -41,6 +44,7 @@ const SPECS: Spec[] = [
     cloth: 0xffe9a8,
     chairs: [0xe8508a, 0xf0c020, 0xffffff, 0x2a9a5a],
     band: '#1c4aa0',
+    dinner: [3, 4, 8],
   },
   {
     paint: { name: 'Florinda', ground: '#137046', border: '#ff8a1e', letters: ['#ffffff', '#ffd23a', '#ff7aa8', '#ffd23a'], seed: 37 },
@@ -50,6 +54,7 @@ const SPECS: Spec[] = [
     cloth: 0xf4c8d8,
     chairs: [0xf07a1a, 0x1e5fb0, 0xf0c020, 0xe0287a],
     band: '#17804f',
+    dinner: [1, 2, 6, 7],
   },
 ];
 
@@ -64,6 +69,7 @@ function hullGeometry(len: number, hw: number): THREE.BufferGeometry {
   const NS = 28;
   const NJ = 12;
   const pos: number[] = [];
+  const uvs: number[] = [];
   const idx: number[] = [];
   const at = (s: number, j: number): [number, number, number] => {
     const [w, bot, top] = hullAt(s, hw);
@@ -79,7 +85,11 @@ function hullGeometry(len: number, hw: number): THREE.BufferGeometry {
     const t = (j - 4) / 4;
     return [x, bot - 0.01 * Math.sin(Math.PI * t), -w * 0.9 + t * w * 1.8];
   };
-  for (let i = 0; i <= NS; i++) for (let j = 0; j <= NJ; j++) pos.push(...at(i / NS, j));
+  for (let i = 0; i <= NS; i++)
+    for (let j = 0; j <= NJ; j++) {
+      pos.push(...at(i / NS, j));
+      uvs.push(i / NS, 1 - j / NJ);
+    }
   const row = NJ + 1;
   for (let i = 0; i < NS; i++)
     for (let j = 0; j < NJ; j++) {
@@ -95,6 +105,7 @@ function hullGeometry(len: number, hw: number): THREE.BufferGeometry {
     const [w, bot, top] = hullAt(i / NS, hw);
     void w;
     pos.push((i / NS - 0.5) * len, (bot + top) / 2, 0);
+    uvs.push(i / NS, 0.5);
     for (let j = 0; j < NJ; j++) {
       const a = i * row + j;
       if (flip) idx.push(c, a, a + 1);
@@ -106,8 +117,34 @@ function hullGeometry(len: number, hw: number): THREE.BufferGeometry {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  return g;
+}
+
+/** The same hull with its UVs stretched to plank-texture scale (u along the boat in metres, v round the section). */
+function plankUV(g: THREE.BufferGeometry, len: number): THREE.BufferGeometry {
+  const c = g.clone();
+  const uv = c.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * len) / 1.2, uv.getY(i) * 2.4);
+  return c;
+}
+
+/** A tissue-paper flower: a scalloped disc of paper with a darker heart, facing +x. */
+function paperFlower(radius: number, petals: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(radius, radius * 0.9, radius * 0.35, petals * 2, 1);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const a = Math.atan2(z, x);
+    const k = 0.78 + 0.22 * Math.abs(Math.cos((a * petals) / 2));
+    // ruffled: the petal tips lift toward the front
+    p.setXYZ(i, x * k, p.getY(i) + (Math.hypot(x, z) / radius) * radius * 0.25 * Math.abs(Math.sin(a * petals * 1.5)), z * k);
+  }
+  g.computeVertexNormals();
+  g.rotateZ(-Math.PI / 2);
   return g;
 }
 
@@ -182,10 +219,10 @@ function buildPunt(mats: Materials, spec: Spec): Punt {
   const r = rng(spec.paint.seed);
   // Hull: painted outside, planked inside, a flowered band along each side, a gunwale stripe.
   const hg = hullGeometry(L, HW);
-  const hull = new THREE.Mesh(hg, mats.plain(spec.hull, 0.42, 0, { vertexColors: false, envMapIntensity: 1.2 }));
+  const hull = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ map: hullWearTexture('#' + new THREE.Color(spec.hull).getHexString(), spec.paint.seed), roughness: 0.42, envMapIntensity: 1.2 }));
   hull.castShadow = true;
   hull.receiveShadow = true;
-  const inside = new THREE.Mesh(hg, mats.surface('planks', 0x8a6e50, { roughness: 0.75, side: THREE.BackSide }));
+  const inside = new THREE.Mesh(plankUV(hg, L), mats.surface('planks', 0x8a6e50, { roughness: 0.75, side: THREE.BackSide }));
   inside.receiveShadow = true;
   group.add(hull, inside);
   {
@@ -295,6 +332,45 @@ function buildPunt(mats: Materials, spec: Spec): Punt {
     trim.add(tubeAlong(edge, 0.025, 5), null, { color: spec.stripe });
     for (const side of [-1, 1]) trim.add(new THREE.CylinderGeometry(0.025, 0.025, bh * 0.58, 6).translate(0, (bh * 0.58) / 2, 0), M(rx1 + 0.01, roofY - 0.02, side * (bw / 2)), { color: spec.stripe });
   }
+  // Paper flowers round the name arch, rosettes on the canopy's corner posts, and swags of marigold heads under the
+  // valance along both sides and across the bow.
+  {
+    const bw = 1.7;
+    const bh = 0.95;
+    const fx = rx1 + 0.06;
+    const y0 = roofY - 0.02;
+    const pf = [paperFlower(0.075, 6), paperFlower(0.058, 5), paperFlower(0.1, 7)];
+    const n = 17;
+    for (let k = 0; k <= n; k++) {
+      const a = Math.PI - (k / n) * Math.PI;
+      const kind = k % 4 === 0 ? 2 : k % 2;
+      const rad = kind === 2 ? 0.05 : 0.03;
+      paint.add(pf[kind], M(fx, y0 + bh * 0.58 + Math.sin(a) * (bh * 0.42 + rad), -Math.cos(a) * (bw / 2 + rad), 0, r() * 6, 0), { color: PAPER[(k * 3 + spec.paint.seed) % PAPER.length] });
+    }
+    for (const side of [-1, 1])
+      for (let k = 0; k < 4; k++) paint.add(pf[k % 2], M(fx, y0 + 0.08 + k * 0.15, side * (bw / 2 + 0.03), 0, r() * 6, 0), { color: PAPER[(k * 5 + side + 9) % PAPER.length] });
+    // corner rosettes, facing out from the canopy's four corners
+    for (const px of [rx0 + 0.1, rx1 - 0.1])
+      for (const side of [-1, 1]) {
+        const [w] = hullAt(px / L + 0.5);
+        paint.add(pf[2], M(px, roofY - 0.18, side * (w - 0.02), side * (Math.PI / 2), r() * 6, 0), { color: PAPER[(Math.round(px * 7) + side + 12) % PAPER.length] });
+      }
+    const ball = new THREE.IcosahedronGeometry(0.036, 0);
+    const swag = (a: THREE.Vector3, b: THREE.Vector3, sag: number, ph: number) => {
+      const pts = catenary(a, b, sag, 24);
+      for (let k = 1; k < pts.length - 1; k++) paint.add(ball, M(pts[k].x, pts[k].y, pts[k].z, k, k * 0.7), { color: (k + ph) % 7 === 0 ? 0xc0184a : (k + ph) % 2 ? 0xff7a00 : 0xffa800 });
+    };
+    const ys = roofY - 0.16;
+    const posts = [rx0 + 0.1, (rx0 + rx1) / 2, rx1 - 0.1];
+    for (const side of [-1, 1])
+      for (let k = 0; k < 2; k++) {
+        const za = side * (hullAt(posts[k] / L + 0.5)[0] - 0.04);
+        const zb = side * (hullAt(posts[k + 1] / L + 0.5)[0] - 0.04);
+        swag(new THREE.Vector3(posts[k], ys, za), new THREE.Vector3(posts[k + 1], ys, zb), 0.26, k + side);
+      }
+    const zb = hullAt(posts[2] / L + 0.5)[0] - 0.04;
+    swag(new THREE.Vector3(posts[2] - 0.04, ys, -zb), new THREE.Vector3(posts[2] - 0.04, ys, zb), 0.2, 3);
+  }
   // The long table and chairs.
   const tx0 = -1.95;
   const tx1 = 1.45;
@@ -314,6 +390,7 @@ function buildPunt(mats: Materials, spec: Spec): Punt {
       paint.add(new THREE.BoxGeometry(0.36, 0.1, 0.02), M(sx, FLOOR + 0.86, cz + side * 0.16), { color: r() < 0.5 ? 0xffffff : spec.stripe });
       seats.push(new THREE.Vector3(sx, FLOOR + 0.46, cz - side * 0.02));
     }
+  if (spec.dinner) setTable(paint, seats, spec.dinner, spec.paint.seed * 3 + 1);
   // A lantern hung from the roof over the table.
   const lantern = new THREE.Vector3(0.2, roofY - 0.42, 0);
   trim.add(new THREE.CylinderGeometry(0.005, 0.005, 0.3, 4), M(lantern.x, roofY - 0.15, 0), { color: 0x222222 });
@@ -324,6 +401,26 @@ function buildPunt(mats: Materials, spec: Spec): Punt {
   ];
   for (const [b, m] of meshes) group.add(b.mesh(m, true, true));
   return { group, hull, seats, stern: new THREE.Vector3(-L / 2 + 0.5, 0.18, 0), lantern };
+}
+
+/** A table laid for guests at the given seats: plates of food, cups, a jug, a basket of bread, a jar of flowers. */
+function setTable(ware: Batch, seats: THREE.Vector3[], seatIdx: number[], seed: number): void {
+  const rr = rng(seed);
+  const ty = FLOOR + 0.76;
+  const food = [0x9a3a1a, 0xc8602a, 0x6a8a2a, 0xe8c060, 0x7a2a1a];
+  for (const i of seatIdx) {
+    const st = seats[i];
+    const z = st.z * 0.42;
+    ware.add(new THREE.CylinderGeometry(0.1, 0.07, 0.02, 14), M(st.x, ty + 0.01, z), { color: 0xf4f0e8 });
+    ware.add(new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), M(st.x + 0.01, ty + 0.02, z), { color: food[Math.floor(rr() * food.length)] });
+    ware.add(new THREE.CylinderGeometry(0.03, 0.025, 0.08, 10).translate(0, 0.04, 0), M(st.x + 0.15, ty, z + (st.z < 0 ? 0.08 : -0.08)), { color: rr() < 0.5 ? 0x2a6a9a : 0xe8e0d0 });
+  }
+  const cx = seats[seatIdx[0]].x;
+  ware.add(new THREE.LatheGeometry([[0, 0], [0.07, 0.01], [0.09, 0.08], [0.05, 0.17], [0.045, 0.2], [0.055, 0.22], [0, 0.22]].map(([a, b]) => new THREE.Vector2(a, b)), 12), M(cx + 0.35, ty, 0.08), { color: 0xa0522d });
+  ware.add(new THREE.CylinderGeometry(0.13, 0.1, 0.07, 12, 1, true).translate(0, 0.035, 0), M(cx - 0.3, ty, -0.05), { color: 0xb08a50 });
+  for (let k = 0; k < 5; k++) ware.add(new THREE.SphereGeometry(0.045, 8, 5).scale(1.4, 0.7, 1), M(cx - 0.3 + (rr() - 0.5) * 0.12, ty + 0.07, -0.05 + (rr() - 0.5) * 0.1, rr() * 3), { color: 0xd89a50 });
+  ware.add(new THREE.CylinderGeometry(0.05, 0.045, 0.14, 10).translate(0, 0.07, 0), M(cx + 0.05, ty, -0.02), { color: 0x2a7a8a });
+  for (let k = 0; k < 7; k++) ware.add(new THREE.IcosahedronGeometry(0.042, 0), M(cx + 0.05 + Math.cos(k * 1.7) * 0.05, ty + 0.17 + (k % 3) * 0.035, -0.02 + Math.sin(k * 1.7) * 0.05), { color: k % 3 ? 0xff7a00 : 0xffa800 });
 }
 
 /** A pole planted on the bed behind a moving boat, pushed, then lifted and swung forward for the next stroke. */
@@ -387,8 +484,9 @@ export interface Boats {
   update(t: number, dt: number): void;
 }
 
-export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, halos: Halos, water: Water, folk: Townsfolk, cleats: THREE.Vector3[]): Boats {
+export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, halos: Halos, water: CanalWater, folk: Townsfolk, cleats: THREE.Vector3[]): Boats {
   const group = new THREE.Group();
+  water.wakeLen.set(L, L, 3.0);
   const pickables: THREE.Object3D[] = [];
   const anims: ((t: number, dt: number) => void)[] = [];
   const poleMat = mats.plain(0xb8a478, 0.6, 0, { vertexColors: false });
@@ -581,7 +679,7 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
   }
 
   // --- Celestina, with a trio of musicians, and Florinda, with a couple, drifting up and down the canal. ------
-  const traveller = (spec: Spec, lane: number, centre: number, reach: number, period: number, phase: number, rippleIndex: number, poleSide: number) => {
+  const traveller = (spec: Spec, lane: number, centre: number, reach: number, period: number, phase: number, rippleIndex: number, poleSide: number, wakeIndex: number) => {
     const p = buildPunt(mats, spec);
     group.add(p.group);
     pickables.push(p.hull);
@@ -600,13 +698,15 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
         bob(p.group, t, phase * 2, pos, Math.sin(t * 0.13 + phase) * 0.015);
         p.group.updateMatrixWorld(true);
         halos.set(hi, p.group.localToWorld(v.copy(p.lantern)));
-        stroke(bm, p, t, m.v >= 0 ? 1 : -1);
-        water.ripples[rippleIndex].set(m.x + (m.v >= 0 ? 2.4 : -2.4), lane, t, 0.22);
+        const dir = m.v >= 0 ? 1 : -1;
+        stroke(bm, p, t, dir);
+        water.ripples[rippleIndex].set(m.x + dir * 2.4, lane, t, 0.22);
+        water.wakes[wakeIndex].set(m.x + dir * (L / 2 - 0.1), lane, dir * Math.min(1, Math.abs(m.v) * 1.2), 0);
       },
     };
   };
-  const celestina = traveller(SPECS[1], LANE_SOUTH, 2.2, 4.0, 190, 0.6, 1, -1);
-  const florinda = traveller(SPECS[2], LANE_MID, 1.6, 3.4, 150, 2.4, 2, 1);
+  const celestina = traveller(SPECS[1], LANE_SOUTH, 2.2, 4.0, 190, 0.6, 1, -1, 0);
+  const florinda = traveller(SPECS[2], LANE_MID, 1.6, 3.4, 150, 2.4, 2, 1, 1);
   anims.push((t) => {
     celestina.update(t);
     florinda.update(t);
@@ -667,8 +767,37 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     const she = folk.figure({ jacket: 0, trousers: 0, dress: 0x8a2ab0, ruffle: 0x14101a, hat: 'flowers', hatColor: 0x1e141e, sugar: 0xffd23a, scale: 0.95 }, 0, 0, 0, 0);
     seated(he, p.group, p.seats[4]);
     seated(she, p.group, p.seats[8]);
+    // A fourth player with a big-bodied bass guitar, a step back from the others.
+    const bassist = folk.figure(charro(0x1a2a4a, 0xc0c0c0, 0xff8a1e), 0, 0, 0, 0);
+    place(bassist, p.group, new THREE.Vector3(1.72, FLOOR, 0.5), -Math.PI / 2 + 0.75);
+    const bass = new THREE.Group();
+    {
+      const bb = new Batch();
+      const lathe = new THREE.LatheGeometry([[0, 0], [0.17, 0.015], [0.22, 0.13], [0.16, 0.27], [0.19, 0.4], [0.13, 0.5], [0, 0.51]].map(([a, b]) => new THREE.Vector2(a, b)), 18);
+      // the body stands on edge: its depth (lathe z) squashed, the lathe's axis along the neck
+      bb.add(lathe, M(0, 0, 0, 0, 0, 0, 1, 1, 0.5), { color: 0x8a4a22 });
+      bb.add(new THREE.CircleGeometry(0.05, 14), M(0, 0.3, 0.087), { color: 0x1a120c });
+      bb.add(new THREE.BoxGeometry(0.05, 0.36, 0.03), M(0, 0.68, 0.0), { color: 0x2a1810 });
+      bb.add(new THREE.BoxGeometry(0.07, 0.12, 0.03), M(0, 0.9, 0.0), { color: 0x2a1810 });
+      bb.add(new THREE.BoxGeometry(0.1, 0.025, 0.02), M(0, 0.1, 0.1), { color: 0x2a1810 });
+      bass.add(bb.mesh(mats.plain(0xffffff, 0.35), true, true));
+    }
+    bass.position.set(-0.02, -0.16, 0.2);
+    bass.rotation.set(0, 0, 1.0);
+    folk.attach(bassist.bones[B.spine], bass);
     anims.push((t) => {
       const beat = t * 2.2 * Math.PI;
+      {
+        const b = bassist.bones;
+        bassist.rest();
+        b[B.spine].rotation.x = 0.1;
+        b[B.armL].rotation.set(-0.7, 0, 0.85);
+        b[B.foreL].rotation.set(-1.45, 0, 0.15);
+        b[B.armR].rotation.set(-0.4, 0, -0.5);
+        b[B.foreR].rotation.set(-1.2 + Math.max(0, Math.sin(beat)) * 0.18, 0, -0.8);
+        b[B.head].rotation.set(0.12 + Math.sin(beat) * 0.04, -0.3, 0);
+        b[B.thighL].rotation.x = -Math.max(0, Math.sin(beat)) * 0.06;
+      }
       {
         const b = guitarist.bones;
         guitarist.rest();
@@ -731,6 +860,30 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     const b2 = folk.figure({ jacket: 0, trousers: 0, dress: 0xf07a1a, ruffle: 0x2a1020, hat: 'rebozo', hatColor: 0x6a1a3a, sugar: 0x1aa0c8 }, 0, 0, 0, 0);
     seated(a, p.group, p.seats[2]);
     seated(b2, p.group, p.seats[7]);
+    // Their friends across the corner of the table, eating and talking.
+    const c = folk.figure({ jacket: 0x7a2a3a, trousers: 0x2a2a2a, shirt: 0xf0e8d8, bowtie: true, tie: 0x1a1a1a, hat: 'straw', hatColor: 0xd0b880, band: 0x1a3a7a }, 0, 0, 0, 0);
+    const d = folk.figure({ jacket: 0, trousers: 0, dress: 0x2a8a5a, ruffle: 0xffd23a, hat: 'flowers', hatColor: 0x1e141e, sugar: 0xff4f8b, scale: 0.94 }, 0, 0, 0, 0);
+    seated(c, p.group, p.seats[1]);
+    seated(d, p.group, p.seats[6]);
+    anims.push((t) => {
+      for (const [f, k] of [
+        [c, 0],
+        [d, 1],
+      ] as const) {
+        const b = f.bones;
+        f.rest();
+        sitThighs(b);
+        const ph = t * 0.8 + k * 2.3;
+        const lift = Math.pow(Math.max(0, Math.sin(ph)), 6);
+        b[B.armR].rotation.set(-0.55 - lift * 0.35, 0, 0.05);
+        b[B.foreR].rotation.set(-1.15 - lift * 1.0, 0, 0.1);
+        b[B.armL].rotation.set(-0.45, 0, -0.05);
+        b[B.foreL].rotation.set(-1.15 + (k ? Math.sin(t * 1.9) * 0.15 : 0), 0, -0.1);
+        b[B.spine].rotation.x = 0.1 + lift * 0.05;
+        b[B.head].rotation.x = 0.05 - lift * 0.1;
+        b[B.head].rotation.y = (k ? -0.35 : 0.35) + Math.sin(t * 0.41 + k) * 0.25;
+      }
+    });
     anims.push((t) => {
       for (const [f, k] of [
         [a, 0],
@@ -816,6 +969,7 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
       seller.mesh.updateMatrixWorld(true);
       pole.update(t, canoe, b[B.foreL], -1, dir);
       water.ripples[3].set(x, lane, t, 0.15);
+      water.wakes[2].set(x + dir * (cl / 2 - 0.05), lane, dir * Math.min(1, Math.abs(Math.cos(a)) * 0.8), 0);
     });
   }
 

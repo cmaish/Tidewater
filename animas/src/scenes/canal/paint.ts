@@ -220,3 +220,101 @@ export function hullBandTexture(ground: string, seed: number): THREE.CanvasTextu
   t.wrapS = THREE.RepeatWrapping;
   return t;
 }
+
+/**
+ * A punt's painted planking, worn by poles and landings: the hull colour in brushed coats over plank seams, chips
+ * showing primer and bare wood along the gunwale and the ends, scuffs, and below the waterline a ragged band of
+ * green weed over dark tar. u runs stern to bow; v goes down one side (0 … 1/3), across the bottom and up the other.
+ */
+export function hullWearTexture(paintCol: string, seed: number): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 256;
+  const [c, g] = canvas(W, H);
+  const r = rng(seed * 7 + 3);
+  g.fillStyle = paintCol;
+  g.fillRect(0, 0, W, H);
+  // Brush strokes along the planks, a shade lighter and darker.
+  for (let i = 0; i < 900; i++) {
+    const y = r() * H;
+    const x = r() * W;
+    g.fillStyle = r() < 0.5 ? `rgba(255,255,255,${0.025 + r() * 0.04})` : `rgba(0,0,0,${0.03 + r() * 0.05})`;
+    g.fillRect(x, y, 30 + r() * 120, 1 + r() * 2);
+  }
+  // The sides' planks: seams with a highlight under each.
+  const side = (v0: number, v1: number) => {
+    for (let k = 1; k < 5; k++) {
+      const y = (v0 + ((v1 - v0) * k) / 5) * H;
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(0, y, W, 1.4);
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(0, y + 1.5, W, 1);
+    }
+  };
+  side(0, 1 / 3);
+  side(2 / 3, 1);
+  // Under the water: tar, and weed thickening toward the bottom, with a ragged waterline.
+  const wl = 0.238;
+  for (const [a, b, down] of [
+    [wl, 1 - wl, true],
+  ] as const) {
+    void down;
+    const grad = g.createLinearGradient(0, a * H, 0, b * H);
+    grad.addColorStop(0, 'rgba(32,40,24,0.92)');
+    grad.addColorStop(0.15, 'rgba(22,26,18,0.97)');
+    grad.addColorStop(0.85, 'rgba(22,26,18,0.97)');
+    grad.addColorStop(1, 'rgba(32,40,24,0.92)');
+    g.fillStyle = grad;
+    g.fillRect(0, a * H, W, (b - a) * H);
+  }
+  for (let x = 0; x < W; x += 3) {
+    for (const [y0, dir] of [
+      [wl * H, -1],
+      [(1 - wl) * H, 1],
+    ] as const) {
+      const h = 2 + r() * 6 + Math.sin(x * 0.05 + seed) * 2;
+      g.fillStyle = `rgba(${40 + r() * 30},${60 + r() * 30},${30 + r() * 15},${0.5 + r() * 0.3})`;
+      g.fillRect(x, dir < 0 ? y0 - h : y0, 3, h);
+    }
+  }
+  // Chips and scuffs: thickest at the gunwales, the ends, and where the boat rubs the landing.
+  const chip = (x: number, y: number, s: number) => {
+    g.beginPath();
+    const n = 5 + Math.floor(r() * 4);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const rr = s * (0.5 + r() * 0.7);
+      const px = x + Math.cos(a) * rr * 1.8;
+      const py = y + Math.sin(a) * rr;
+      if (k === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fillStyle = r() < 0.6 ? `rgba(${150 + r() * 40},${120 + r() * 30},${80 + r() * 20},0.9)` : 'rgba(225,215,190,0.85)';
+    g.fill();
+  };
+  for (let i = 0; i < 260; i++) {
+    const edge = r();
+    let x = r() * W;
+    let y: number;
+    if (edge < 0.45) y = r() < 0.5 ? r() * 0.05 * H : H - r() * 0.05 * H;
+    else if (edge < 0.7) {
+      x = r() < 0.5 ? r() * 0.06 * W : W - r() * 0.06 * W;
+      y = r() < 0.5 ? r() * wl * H : H - r() * wl * H;
+    } else y = r() < 0.5 ? r() * wl * H : H - r() * wl * H;
+    chip(x, y, 1 + r() * 3.5);
+  }
+  for (let i = 0; i < 60; i++) {
+    g.strokeStyle = `rgba(20,14,10,${0.15 + r() * 0.2})`;
+    g.lineWidth = 0.6 + r();
+    g.beginPath();
+    const x = r() * W;
+    const y = r() < 0.5 ? r() * wl * H : H - r() * wl * H;
+    g.moveTo(x, y);
+    g.lineTo(x + 10 + r() * 40, y + (r() - 0.5) * 4);
+    g.stroke();
+  }
+  return texture(c);
+}
+
+/** A paper flower's colours (tissue paper, as for altars and boats). */
+export const PAPER = [0xff4f8b, 0xffd23a, 0xffffff, 0xff8a1e, 0x3ad0e0, 0xb04ad8, 0x6ad04a, 0xe8203a];

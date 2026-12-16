@@ -1,4 +1,5 @@
-import { B, Batch, M, THREE, rng, townsfolk } from '../../common';
+import { B, Batch, M, THREE, rng, sitThighs, townsfolk } from '../../common';
+import { SEATS } from './clutter';
 import { shade } from './fx';
 import { FLOOR, GROUND, HALL, SPOT } from './layout';
 import { STALL_SPOTS } from './stalls';
@@ -403,6 +404,81 @@ export function buildLife(o: { truckTail: THREE.Vector3; loaderStand: THREE.Vect
       b[B.head].rotation.set(0.1 + 0.15 * (1 - point), Math.sin(t * 0.33) * 0.5 * (1 - point) + 0.2 * point, 0);
       b[B.spine].rotation.x = 0.05;
       b[B.hips].rotation.y = Math.sin(t * 0.15) * 0.1;
+    });
+  }
+
+  // --- An old man on the bench under the tree, reading the morning paper ------------------------------------------
+  {
+    const c = SEATS.bench;
+    const f = folk.figure({ jacket: 0x5a4c3c, trousers: 0x3c3a38, shirt: 0xd8d0c0, tie: 0x2a3a5a, hat: 'fedora', hatColor: 0x4a3c2c }, c.x - 0.06, c.y + 0.08 - 0.92, c.z + 0.32, Math.PI / 2);
+    // two leaves of newsprint folded open, columns of grey type
+    const paper = prop((b) => {
+      for (const s of [-1, 1]) {
+        b.add(new THREE.PlaneGeometry(0.24, 0.32).translate(s * 0.12, 0, 0).rotateY(-s * 0.22), M(0, 0, 0), { color: 0xd8d4c8 });
+        for (let k = 0; k < 7; k++) b.add(new THREE.PlaneGeometry(0.06, 0.012 + r() * 0.01).translate(s * (0.06 + (k % 3) * 0.07), 0.12 - Math.floor(k / 3) * 0.1, 0.002).rotateY(-s * 0.22), M(0, 0, 0), { color: 0x6a6660 });
+        for (let k = 0; k < 4; k++) b.add(new THREE.PlaneGeometry(0.2, 0.004).translate(s * 0.12, 0.05 - k * 0.04, -0.002).rotateY(-s * 0.22), M(0, 0, 0), { color: 0x9a968e });
+      }
+    }, 0.9, 0.15);
+    (paper.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    paper.position.set(0, -0.1, 0.4);
+    paper.rotation.set(-0.5, 0, 0);
+    folk.attach(f.bones[B.chest], paper);
+    folk.animate((t) => {
+      const b = f.bones;
+      f.rest();
+      sitThighs(b);
+      b[B.thighL].rotation.y = 0.12;
+      b[B.thighR].rotation.y = -0.1;
+      // now and then he lowers the paper and looks out over the plaza
+      const cyc = t % 17;
+      const look = cyc > 11 && cyc < 15 ? Math.sin(((cyc - 11) / 4) * Math.PI) : 0;
+      b[B.spine].rotation.x = -0.06;
+      b[B.chest].rotation.x = 0.04;
+      b[B.armL].rotation.set(-0.75 + look * 0.35, 0, 0.32);
+      b[B.foreL].rotation.set(-1.25 + look * 0.3, 0, -0.35);
+      b[B.armR].rotation.set(-0.75 + look * 0.35, 0, -0.32);
+      b[B.foreR].rotation.set(-1.25 + look * 0.3, 0, 0.35);
+      paper.position.set(0, -0.1 - look * 0.12, 0.4 - look * 0.05);
+      paper.rotation.set(-0.5 - look * 0.5, 0, 0);
+      b[B.head].rotation.set(0.38 * (1 - look) - 0.05, look * 0.55, 0);
+    });
+  }
+
+  // --- The seller on her stool out in the plaza, offering a bunch to whoever passes ---------------------------------
+  {
+    const s = SEATS.stool;
+    const ry = Math.atan2(SEATS.mat.x - s.x, SEATS.mat.z - s.z);
+    const f = folk.figure({ jacket: 0xb0583a, trousers: 0x2a2a2a, dress: 0x2a4a6a, ruffle: 0x7a2a3a, hat: 'rebozo', hatColor: 0x5a2a5a }, s.x - Math.sin(ry) * 0.04, s.y + 0.08 - 0.92, s.z - Math.cos(ry) * 0.04, ry);
+    const bunch = prop((b) => {
+      b.add(new THREE.CylinderGeometry(0.035, 0.03, 0.3, 6), M(0, 0, 0), { color: 0x3a5a22 });
+      for (let k = 0; k < 9; k++) {
+        const a = r() * Math.PI * 2;
+        b.add(new THREE.IcosahedronGeometry(0.06, 1), M(Math.cos(a) * 0.06, 0.16 + r() * 0.05, Math.sin(a) * 0.06), { color: marigold(r) });
+      }
+    }, 0.85, 0.08);
+    // held by the stems, heads up and out
+    bunch.position.set(0, -0.3, 0.0);
+    bunch.rotation.x = Math.PI - 0.4;
+    folk.attach(f.bones[B.foreR], bunch);
+    folk.animate((t) => {
+      const b = f.bones;
+      f.rest();
+      // knees up on the low stool
+      b[B.thighL].rotation.set(-1.85, 0.18, 0);
+      b[B.thighR].rotation.set(-1.85, -0.18, 0);
+      b[B.shinL].rotation.x = 1.75;
+      b[B.shinR].rotation.x = 1.75;
+      const cyc = t % 9.5;
+      const offer = cyc > 5 && cyc < 8.5 ? Math.sin(((cyc - 5) / 3.5) * Math.PI) : 0;
+      const tidy = Math.sin(t * 1.7) * (1 - offer);
+      b[B.spine].rotation.x = 0.32 - offer * 0.15;
+      b[B.chest].rotation.x = 0.1;
+      // left forearm along her knee, right hand working the bunch, then holding it out
+      b[B.armL].rotation.set(-0.95, 0, 0.18);
+      b[B.foreL].rotation.set(-0.85, 0, -0.25);
+      b[B.armR].rotation.set(-1.05 - offer * 0.55 + tidy * 0.06, 0, -0.16);
+      b[B.foreR].rotation.set(-0.9 + offer * 0.45, 0, 0.2);
+      b[B.head].rotation.set(0.3 - offer * 0.3, offer * -0.4 + Math.sin(t * 0.3) * 0.15, 0);
     });
   }
 

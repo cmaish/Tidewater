@@ -155,70 +155,95 @@ export function buildCar(kit: Kit, shared: SharedUniforms): Car {
   return { paint: paint.geometry(), beams, lights, head, exhaust, pickable: new THREE.Box3(new THREE.Vector3(CAR.x - 2.7, CAR.y, CAR.z - 1), new THREE.Vector3(CAR.x + 2.7, CAR.y + 1.7, CAR.z + 1)) };
 }
 
-/** Two cones of light in the wet air ahead of the car: brightest along their axes, fading with distance. */
+/**
+ * The headlamps' beams in the wet air, seen from anywhere: each pixel of a cone's back faces integrates the light
+ * scattered toward the eye along its view ray through that beam (brightest near the lamp and along the axis, much
+ * brighter looking into the light than across it), stopping at whatever the ray hits first.
+ */
 function buildBeams(shared: SharedUniforms, heads: THREE.Vector3[], dir: THREE.Vector3): THREE.Mesh {
   const L = 9.5;
+  const ANG = 0.3;
   const g = new Batch();
-  const cone = new THREE.ConeGeometry(1.25, L, 28, 12, true).translate(0, -L / 2, 0);
+  const cone = new THREE.ConeGeometry(Math.tan(ANG) * L * 1.25, L, 28, 1, true).translate(0, -L / 2, 0);
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-  for (const h of heads) g.add(cone, new THREE.Matrix4().compose(h, q, new THREE.Vector3(1, 1, 1)));
-  const geo = g.geometry();
-  // Distance along the beam, from the lamp, as an attribute.
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const along = new Float32Array(pos.count);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const h = heads[0].distanceTo(v) < heads[1].distanceTo(v) ? heads[0] : heads[1];
-    along[i] = v.clone().sub(h).dot(dir) / L;
-  }
-  geo.setAttribute('aAlong', new THREE.BufferAttribute(along, 1));
+  heads.forEach((h, i) => g.add(cone, new THREE.Matrix4().compose(h, q, new THREE.Vector3(1, 1, 1)), { color: new THREE.Color(i, 0, 0) }));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...shared, uColor: { value: new THREE.Vector3(1.0, 0.93, 0.8).multiplyScalar(0.11) } },
+    uniforms: {
+      ...shared,
+      uColor: { value: new THREE.Vector3(1.0, 0.93, 0.8).multiplyScalar(1.1) },
+      uHeads: { value: heads.map((h) => h.clone()) },
+      uDir: { value: dir.clone() },
+      uLen: { value: L },
+      uTan: { value: Math.tan(ANG) },
+    },
+    vertexColors: true,
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: THREE.BackSide,
     blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
-attribute float aAlong;
-varying float vAlong;
 varying vec3 vWorld;
-varying vec3 vNormal;
+varying float vHead;
 void main() {
-  vAlong = aAlong;
+  vHead = color.r;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
-  vNormal = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`,
     fragmentShader: /* glsl */ `
 uniform sampler2D tDepth;
 uniform vec2 uResolution, uNearFar;
-uniform vec3 uColor;
-uniform float uTime, uInReflection;
-varying float vAlong;
+uniform vec3 uColor, uDir;
+uniform vec3 uHeads[2];
+uniform float uTime, uInReflection, uLen, uTan;
 varying vec3 vWorld;
-varying vec3 vNormal;
+varying float vHead;
 ${DEPTH_GLSL}
 ${NOISE_GLSL}
 void main() {
-  vec3 V = normalize(cameraPosition - vWorld);
-  float facing = abs(dot(normalize(vNormal), V));
-  float core = pow(facing, 2.4);
-  float a = clamp(vAlong, 0.0, 1.0);
-  float fall = smoothstep(0.0, 0.05, a) * pow(1.0 - a, 1.4) / (0.25 + a * 2.5);
-  float mist = 0.55 + 0.45 * fbm(vWorld.xz * 1.3 + vec2(uTime * 0.25, uTime * 0.07) + vWorld.y * 0.7);
-  float soft = 1.0;
+  vec3 h = vHead < 0.5 ? uHeads[0] : uHeads[1];
+  vec3 o = cameraPosition;
+  vec3 ray = vWorld - o;
+  float tBack = length(ray);
+  vec3 v = ray / max(tBack, 1e-4);
+  // Where the view ray passes closest to the beam's axis.
+  vec3 w = o - h;
+  float b = dot(v, uDir);
+  float dd = dot(v, w);
+  float ee = dot(uDir, w);
+  float den = 1.0 - b * b;
+  float tc = den > 1e-4 ? (b * ee - dd) / den : dot(h + uDir * uLen * 0.5 - o, v);
+  float sAt = clamp(dot(o + v * tc - h, uDir), 0.0, uLen);
+  float halfSpan = min((sAt * uTan * 1.6 + 0.3) / sqrt(max(den, 1e-4)), uLen);
+  float t0 = max(tc - halfSpan, 0.0);
+  float t1 = min(tc + halfSpan, tBack);
+  // Stop at the scene.
   if (uInReflection < 0.5) {
-    vec2 suv = gl_FragCoord.xy / uResolution;
-    float scene = viewDist(texture2D(tDepth, suv).r, uNearFar.x, uNearFar.y);
-    float me = viewDist(gl_FragCoord.z, uNearFar.x, uNearFar.y);
-    soft = clamp((scene - me) / 0.6, 0.0, 1.0);
+    vec3 fwd = vec3(-viewMatrix[0][2], -viewMatrix[1][2], -viewMatrix[2][2]);
+    float zs = viewDist(texture2D(tDepth, gl_FragCoord.xy / max(uResolution, vec2(1.0))).r, uNearFar.x, uNearFar.y);
+    t1 = min(t1, zs / max(dot(v, fwd), 1e-3));
   }
-  gl_FragColor = vec4(uColor * core * fall * mist * soft, 1.0);
+  if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
+  float phase = 0.55 + 1.8 * pow(max(dot(-v, uDir), 0.0), 6.0);
+  float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime * 7.0) * 43758.5453);
+  const int N = 12;
+  float dt = (t1 - t0) / float(N);
+  float acc = 0.0;
+  for (int i = 0; i < N; i++) {
+    vec3 p = o + v * (t0 + (float(i) + jit) * dt);
+    vec3 rel = p - h;
+    float s = dot(rel, uDir);
+    float r = length(rel - uDir * s);
+    float R = max(s * uTan, 1e-3);
+    float prof = exp(-(r * r) / (R * R) * 2.2) * step(0.0, s) * step(s, uLen);
+    float fall = smoothstep(0.0, 0.25, s) * (1.0 - s / uLen) * (1.0 - s / uLen) / (0.35 + s * 0.6);
+    float mist = 0.6 + 0.4 * vn(p.xz * 1.6 + vec2(uTime * 0.3, uTime * 0.1) + p.y);
+    acc += prof * fall * mist;
+  }
+  gl_FragColor = vec4(uColor * acc * dt * phase, 1.0);
 }`,
   });
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(g.geometry(), mat);
   m.layers.set(LAYER_FX);
   m.renderOrder = 5;
   m.frustumCulled = false;

@@ -69,7 +69,7 @@ void main() {
   // A drop gathers at the edge, lets go, and falls under gravity to the pavement.
   float period = aSeed2.x;
   float tau = mod(uTime + aSeed2.y * period, period);
-  float hang = period * 0.45;
+  float hang = aSeed2.w > 0.5 ? 0.0 : period * 0.45;
   float ft = max(tau - hang, 0.0);
   p = aSeed.xyz - vec3(0.0, 4.9 * ft * ft, 0.0);
   vel = vec3(0.0, -9.8 * ft - 0.6, 0.0);
@@ -156,7 +156,7 @@ export interface Rain {
  * round it (so it shows as bright threads by the neon and the headlamps, and barely at all in the dark); drips
  * running off the marquee's edge and the awning's; and little crowns of splash on the street.
  */
-export function buildRain(shared: SharedUniforms, fx: FxLights, head: HeadLamps, count: number, dripLines: { a: THREE.Vector3; b: THREE.Vector3; n: number; floor: number }[]): Rain {
+export function buildRain(shared: SharedUniforms, fx: FxLights, head: HeadLamps, count: number, dripLines: { a: THREE.Vector3; b: THREE.Vector3; n: number; floor: number; period?: [number, number] }[]): Rain {
   const group = new THREE.Group();
   const streakMat = streakMaterial(shared, fx, head, false);
   const streaks = new THREE.Mesh(
@@ -177,9 +177,10 @@ export function buildRain(shared: SharedUniforms, fx: FxLights, head: HeadLamps,
     for (let i = 0; i < l.n; i++) {
       const t = (i + 0.2 + r() * 0.6) / l.n;
       const p = l.a.clone().lerp(l.b, t);
+      const [p0, p1] = l.period ?? [0.5, 1.8];
       drops.push([
-        [p.x, p.y, p.z, l.floor],
-        [0.5 + r() * 1.3, r(), 0.8 + r() * 0.8, 0],
+        [p.x + (l.period ? (r() - 0.5) * 0.03 : 0), p.y, p.z + (l.period ? (r() - 0.5) * 0.03 : 0), l.floor],
+        [p0 + r() * (p1 - p0), r(), 0.8 + r() * 0.8, l.period ? 1 : 0],
       ]);
     }
   }

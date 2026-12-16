@@ -1,13 +1,14 @@
 import { B, THREE, sitThighs, townsfolk, type Figure, type Townsfolk } from '../../common';
 import { BENCH, HEARTH, SHELF, STILLS } from './distillery';
-import { FLOOR, SITE, h } from './terrain';
+import { FLOOR, HARVEST, HARVESTER, SITE, h } from './terrain';
 import { CHOP, MILL } from './yard';
 import { WALL_TOP, WALL_Z } from './plants';
 
 /**
  * The people of the palenque, all calacas in work clothes: the woodsman splitting hearts, the stoker kneeling at
  * a firebox, the master tasting the new spirit, an old man dozing on the bench, a woman tending the offering,
- * the miller walking behind his donkey, and a boy on the wall.
+ * the miller walking behind his donkey, a boy on the wall, a harvester trimming an agave out on the terraces with
+ * his coa, and the carter resting on the tail of his cart.
  */
 
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -34,7 +35,7 @@ export interface People {
   update(t: number, dt: number, theta: number): void;
 }
 
-export function buildPeople(): People {
+export function buildPeople(cart: { seat: THREE.Vector3; yaw: number }): People {
   const folk = townsfolk();
   const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
   const mk = (g: THREE.BufferGeometry, c: number) => new THREE.Mesh(colored(g, c), propMat);
@@ -199,7 +200,7 @@ export function buildPeople(): People {
     folk.attach(miller.bones[B.foreR], s);
   }
   let walk = 0;
-  const MR = MILL.path + 0.45;
+  const MR = MILL.path + 0.32;
   folk.animate((t, dt) => {
     const b = miller.bones;
     miller.rest();
@@ -247,7 +248,71 @@ export function buildPeople(): People {
     b[B.chest].rotation.y = look * 0.3;
   });
 
-  const figures: Figure[] = [wood, stoker, master, old, woman, miller, boy];
+  // --- The harvester, out on the second terrace, trimming the leaves off an agave with his coa.
+  const harv = folk.figure(
+    { jacket: 0xb8b0a0, trousers: 0x5a5040, hat: 'straw', hatColor: 0xd0b070, band: 0x6a2a1a, rolled: true },
+    HARVESTER.x,
+    HARVESTER.y,
+    HARVESTER.z,
+    Math.atan2(HARVEST.x - HARVESTER.x, HARVEST.z - HARVESTER.z),
+  );
+  {
+    // the coa: a long handle with a round flat blade, held two-handed low down
+    const coa = new THREE.Group();
+    const handle = mk(new THREE.CylinderGeometry(0.014, 0.016, 1.5, 6).translate(0, -0.5, 0), 0xa88a5e);
+    const blade = mk(new THREE.CylinderGeometry(0.09, 0.09, 0.006, 12).scale(1, 1, 0.8).translate(0, -1.28, 0.02), 0x8a8682);
+    coa.add(handle, blade);
+    coa.position.set(0, -0.27, 0.03);
+    folk.attach(harv.bones[B.foreR], coa);
+  }
+  folk.animate((t) => {
+    const b = harv.bones;
+    harv.rest();
+    const u = (t / 1.9) % 1;
+    // lift … strike … recover
+    const lift = u < 0.45 ? ease(seg(u, 0, 0.45)) : u < 0.58 ? 1 - ease(seg(u, 0.45, 0.58)) : 0;
+    b[B.spine].rotation.x = 0.55 - lift * 0.25;
+    b[B.chest].rotation.x = 0.15;
+    b[B.head].rotation.x = 0.25;
+    b[B.armR].rotation.set(-0.7 - lift * 0.8, 0, 0.15);
+    b[B.foreR].rotation.set(-0.25 - lift * 0.3, 0, 0);
+    b[B.armL].rotation.set(-0.9 - lift * 0.7, 0, -0.25);
+    b[B.foreL].rotation.set(-0.5, 0, 0);
+    b[B.thighL].rotation.set(-0.35, 0, 0.1);
+    b[B.shinL].rotation.x = 0.45;
+    b[B.thighR].rotation.set(0.15, 0, -0.08);
+    b[B.shinR].rotation.x = 0.2;
+    b[B.root].position.y = -0.06;
+  });
+
+  // --- The carter, sitting on the tail of his cart, hat pushed back, a drink in his hand.
+  const carter = folk.figure({ jacket: 0x6a7a5a, trousers: 0x3a3428, shirt: 0xd8d0c0, hat: 'sombrero', hatColor: 0xc8aa70, band: 0x2a1a10 }, cart.seat.x, cart.seat.y, cart.seat.z, cart.yaw + Math.PI);
+  {
+    const cup = mk(new THREE.CylinderGeometry(0.03, 0.025, 0.07, 10).translate(0, -0.035, 0), 0x9a5a3a);
+    cup.position.set(0, -0.3, 0.04);
+    folk.attach(carter.bones[B.foreR], cup);
+  }
+  folk.animate((t) => {
+    const b = carter.bones;
+    carter.rest();
+    b[B.root].position.y = -0.92 + 0.02;
+    sitThighs(b, Math.PI / 2 - 0.05);
+    b[B.thighL].rotation.z = 0.12;
+    b[B.thighR].rotation.z = -0.1;
+    b[B.shinL].rotation.x = Math.PI / 2 - 0.3 + 0.12 * Math.sin(t * 0.9);
+    b[B.shinR].rotation.x = Math.PI / 2 - 0.1;
+    const u = (t / 8.5) % 1;
+    const sip = u > 0.6 && u < 0.82 ? Math.sin(seg(u, 0.6, 0.82) * Math.PI) : 0;
+    b[B.spine].rotation.x = 0.12 - sip * 0.06;
+    b[B.armR].rotation.set(-0.35 - sip * 0.5, 0, 0.18);
+    b[B.foreR].rotation.set(-1.1 - sip * 0.9, 0, 0);
+    b[B.armL].rotation.set(0.2, 0, 0.35);
+    b[B.foreL].rotation.set(-0.4, 0, 0);
+    b[B.head].rotation.x = -0.1 - sip * 0.3;
+    b[B.head].rotation.y = 0.35 * Math.sin(t * 0.21);
+  });
+
+  const figures: Figure[] = [wood, stoker, master, old, woman, miller, boy, harv, carter];
   void figures;
   return {
     folk,

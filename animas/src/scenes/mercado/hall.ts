@@ -366,8 +366,9 @@ export function buildHall(B: Batches, atlas: Atlas): Hall {
       // doors: planks with iron straps
       const leafW = w / 2 - 0.08;
       for (const [hz, dirz, ang] of [
+        // one leaf swung back, the other pulled to against the low sun
         [zc + w / 2 - 0.1, -1, 1.92],
-        [zc - w / 2 + 0.1, 1, 1.78],
+        [zc - w / 2 + 0.1, 1, 0.42],
       ] as const) {
         const dx = Math.sin(ang);
         const dz = dirz * Math.cos(ang);
@@ -414,18 +415,54 @@ export function buildHall(B: Batches, atlas: Atlas): Hall {
     oc.absarc(0, 3.02, 0.17, 0, Math.PI * 2, true);
     sh.holes.push(oc);
     B.iron.add(new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 8 }).rotateY(Math.PI / 2), M(x1 - 0.025, 2.08, zc));
-    // glass in most lights; a few sashes stand open (no glass)
-    lights.forEach((l, k) => {
-      if ((i + k) % 3 !== 1) B.glass.add(new THREE.ShapeGeometry(l, 8).rotateY(Math.PI / 2), M(x1, 2.08, zc), { color: new THREE.Color().setScalar(0.8 + r() * 0.3) });
+    // Each light is glazed in small panes (two across, four up, and the arched head). Most are whitewashed against
+    // the sun, as the roof is; a few are clear, one or two broken, and one has a peephole wiped in the whitewash:
+    // the low sun comes in only through those, so the air inside carries separate shafts rather than one glow.
+    lights.forEach((_l, k) => {
       const cu = (k - 0.5) * (wl + 0.14);
-      // The lower panes whitewashed against the sun (as the roof is): only the upper panes let the shafts in.
-      if ((i + k) % 3 !== 1) {
-        const wh = (i + k) % 3 === 0 ? 1.74 : 1.16;
-        B.white.add(new THREE.PlaneGeometry(wl, wh).rotateY(Math.PI / 2), M(x1 + 0.006, 2.22 + wh / 2, zc - cu), { color: new THREE.Color().setScalar(0.9 + r() * 0.15) });
-        B.glow.add(new THREE.PlaneGeometry(wl, wh).rotateY(-Math.PI / 2), M(x1 - 0.006, 2.22 + wh / 2, zc - cu), { color: new THREE.Color().setScalar(0.8 + r() * 0.25) });
+      const zl = zc - cu;
+      const rows = [2.08 + 0.14, 2.08 + 0.72, 2.08 + 1.3, 2.08 + 1.88, 2.08 + top - wl / 2];
+      const pat = PANES[(i * 2 + k) % PANES.length];
+      const pw = wl / 2;
+      const pane = (state: string, y0: number, y1: number, zcp: number, w: number) => {
+        const h = y1 - y0;
+        const yc = (y0 + y1) / 2;
+        const dirt = new THREE.Color().setScalar(0.82 + r() * 0.3);
+        if (state === 'b') return;
+        if (state !== 'w') B.glass.add(new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2), M(x1, yc, zcp), { color: dirt });
+        if (state === 'c') return;
+        if (state === 's') {
+          // whitewash with a round peephole wiped in it
+          const sh = new THREE.Shape();
+          sh.moveTo(-w / 2, -h / 2);
+          sh.lineTo(w / 2, -h / 2);
+          sh.lineTo(w / 2, h / 2);
+          sh.lineTo(-w / 2, h / 2);
+          const hole = new THREE.Path();
+          hole.absellipse((r() - 0.5) * w * 0.3, (r() - 0.2) * h * 0.3, w * 0.28, h * 0.22, 0, Math.PI * 2, true, 0);
+          sh.holes.push(hole);
+          B.white.add(new THREE.ShapeGeometry(sh, 10).rotateY(Math.PI / 2), M(x1 + 0.006, yc, zcp), { color: new THREE.Color().setScalar(0.9 + r() * 0.15) });
+          B.glow.add(new THREE.ShapeGeometry(sh, 10).rotateY(-Math.PI / 2), M(x1 - 0.006, yc, zcp), { color: new THREE.Color().setScalar(0.8 + r() * 0.25) });
+          return;
+        }
+        B.white.add(new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2), M(x1 + 0.006, yc, zcp), { color: new THREE.Color().setScalar(0.88 + r() * 0.16) });
+        B.glow.add(new THREE.PlaneGeometry(w, h).rotateY(-Math.PI / 2), M(x1 - 0.006, yc, zcp), { color: new THREE.Color().setScalar(0.75 + r() * 0.3) });
+      };
+      for (let row = 0; row < 4; row++)
+        for (let col = 0; col < 2; col++) pane(pat[row * 2 + col], rows[row], rows[row + 1], zl + (col - 0.5) * pw, pw);
+      // the arched head, in one piece
+      {
+        const st = pat[8];
+        const yS = rows[4];
+        const head = new THREE.CircleGeometry(wl / 2, 12, 0, Math.PI).rotateY(Math.PI / 2);
+        if (st !== 'b') B.glass.add(head.clone(), M(x1, yS, zl), { color: new THREE.Color().setScalar(0.85 + r() * 0.2) });
+        if (st === 'w') {
+          B.white.add(head.clone(), M(x1 + 0.006, yS, zl), { color: new THREE.Color().setScalar(0.9 + r() * 0.12) });
+          B.glow.add(new THREE.CircleGeometry(wl / 2, 12, 0, Math.PI).rotateY(-Math.PI / 2), M(x1 - 0.006, yS, zl), { color: new THREE.Color().setScalar(0.8 + r() * 0.25) });
+        }
       }
-      for (let v = 0.72; v < top - 0.2; v += 0.58) beam(B.iron, V(x1, 2.08 + v, zc - cu - wl / 2), V(x1, 2.08 + v, zc - cu + wl / 2), 0.03, 0.03);
-      beam(B.iron, V(x1, 2.08 + top - wl / 2, zc - cu), V(x1, 2.08 + top, zc - cu), 0.025, 0.025);
+      for (const y of rows.slice(1, 4)) beam(B.iron, V(x1, y, zl - wl / 2), V(x1, y, zl + wl / 2), 0.03, 0.03);
+      beam(B.iron, V(x1, rows[0], zl), V(x1, rows[4] + wl / 2, zl), 0.025, 0.025);
     });
     beam(B.iron, V(x1, 2.08 + 3.02, zc - 0.17), V(x1, 2.08 + 3.02, zc + 0.17), 0.02, 0.02);
   }
@@ -489,3 +526,8 @@ export function buildHall(B: Batches, atlas: Atlas): Hall {
 const EAST_MISSING = new Set(['0,1,2', '1,3,1', '1,0,3', '2,2,0', '2,1,2', '3,3,2', '4,0,1', '3,0,0']);
 const EAST_VENT = new Set(['0,3,0', '1,2,2', '2,0,1', '3,1,3', '4,2,2', '0,0,3', '2,3,3']);
 const WEST_MISSING = new Set(['1,2,1', '3,0,2', '2,3,0']);
+/**
+ * The east windows' panes, light by light: two across and four up from the sill, then the arched head.
+ * w whitewashed, c clear, s whitewashed with a peephole wiped in it, b broken out.
+ */
+const PANES = ['wwswwcwcc', 'wwwwcwbww', 'wswwwccww', 'wwwwcwwcw', 'wwwwwbcww', 'swwwcwwwc', 'wwwcwwcww', 'wwwwwcwbw'];

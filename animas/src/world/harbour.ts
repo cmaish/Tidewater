@@ -3,6 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { Batch, M, boxUp, catenary, lathe, smooth, tubeAlong } from '../kit';
 import type { Materials } from '../materials';
 import { rng } from '../textures';
+import { atlasUV, type SignAtlas } from '../scenes/puerto/art';
+import { weathered } from '../scenes/puerto/weather';
 import { wetShade } from './ground';
 import { HALF, PIER, QUAY_Y, QUAY_Z, SEA_Y, SIDEWALK_Y, seabed } from './layout';
 import { LAMP, flame, type Lights } from './lights';
@@ -58,7 +60,7 @@ export function lampPost(iron: Batch, glow: Batch, base: THREE.Vector3, height: 
   iron.add(lathe(cap, 12), M(base.x, base.y + height + 0.17, base.z));
 }
 
-export function buildHarbour(mats: Materials, lights: Lights, water: Water): Harbour {
+export function buildHarbour(mats: Materials, lights: Lights, water: Water, signs?: SignAtlas): Harbour {
   const group = new THREE.Group();
   const pickables: THREE.Object3D[] = [];
   const spots: Record<string, THREE.Vector3> = {};
@@ -81,7 +83,7 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water): Har
       uv: 1.4,
       swapTop: true,
       uvOffset: r() * 10,
-      color: new THREE.Color().setHSL(0.08, 0.15 + r() * 0.12, 0.42 + r() * 0.18),
+      color: new THREE.Color().setHSL(0.08, 0.08 + r() * 0.1, 0.44 + r() * 0.2),
     });
   }
   // The T-head, boards in two staggered runs.
@@ -95,7 +97,7 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water): Har
         uv: 1.4,
         swapTop: true,
         uvOffset: r() * 10,
-        color: new THREE.Color().setHSL(0.08, 0.15 + r() * 0.12, 0.42 + r() * 0.18),
+        color: new THREE.Color().setHSL(0.08, 0.08 + r() * 0.1, 0.44 + r() * 0.2),
       });
     }
   }
@@ -264,6 +266,17 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water): Har
   boatLight.position.set(0.35, 1.1, -1.42);
   boat.add(boatLight);
   lights.add(boatLight, 1.2, flame(4.2));
+  // Her name, painted on both bows.
+  if (signs) {
+    const nameB = new Batch();
+    const [hwN, topN] = hullAt(0.8);
+    for (const sx of [-1, 1]) {
+      const g = atlasUV(new THREE.PlaneGeometry(0.9, 0.11), signs.regions.boat);
+      nameB.add(g, M(sx * (hwN + 0.012), topN - 0.12, 0.3 * BL, (sx * Math.PI) / 2 - sx * 0.22));
+    }
+    const nameMesh = nameB.mesh(new THREE.MeshStandardMaterial({ map: signs.texture, transparent: true, alphaTest: 0.4, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }), false, true);
+    boat.add(nameMesh);
+  }
   const boatPos = new THREE.Vector3(x0 - 0.88, SEA_Y, 3.9);
   boat.position.copy(boatPos);
   boat.rotation.y = 0.04;
@@ -275,9 +288,9 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water): Har
 
   // --- Meshes ------------------------------------------------------------------------------------------------------
   const meshes: [Batch, THREE.Material, boolean][] = [
-    [deck, mats.surface('planks', 0x9a8670, { roughness: 1, envMapIntensity: 1.2 }), true],
-    [timber, mats.surface('planks', 0x6e604e, { roughness: 0.9 }), true],
-    [iron, mats.iron, true],
+    [deck, weathered(mats.surface('planks', 0x9a8670, { roughness: 1, envMapIntensity: 1.2 }), 'timber', { amount: 0.8 }), true],
+    [timber, weathered(mats.surface('planks', 0x6e604e, { roughness: 0.9 }), 'timber'), true],
+    [iron, weathered(mats.iron, 'iron'), true],
     [rope, mats.plain(0x9a8a6a, 0.9), true],
     [crates, mats.surface('planks', 0xffffff, { roughness: 0.85 }), true],
     [paint, mats.plain(0xffffff, 0.5), true],
@@ -312,14 +325,14 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water): Har
 }
 
 /** Half-width and gunwale height of the skiff at s (0 stern … 1 bow). */
-function hullAt(s: number): [number, number] {
+export function hullAt(s: number): [number, number] {
   const hw = s < 0.42 ? 0.5 + 0.2 * Math.sqrt(s / 0.42) : 0.7 * Math.pow(Math.max(0, 1 - Math.pow((s - 0.42) / 0.58, 2)), 0.62);
   const top = 0.36 + 0.24 * Math.pow(s, 3);
   return [hw, top];
 }
 
 /** A clinker-ish skiff: stations from stern transom to a sharp bow, painted by height. */
-function boatHull(): THREE.BufferGeometry {
+export function boatHull(): THREE.BufferGeometry {
   const BL = 4.0;
   const NS = 32;
   const NT = 10;

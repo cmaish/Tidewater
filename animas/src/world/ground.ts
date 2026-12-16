@@ -4,6 +4,7 @@ import { buildPlinth } from '../common/plinth';
 import { Batch, M, boxUp, rockGeometry, fbm2, smooth } from '../kit';
 import type { Materials } from '../materials';
 import { strataTexture, rng } from '../textures';
+import { weathered } from '../scenes/puerto/weather';
 import {
   BOTTOM,
   CURB_Z,
@@ -108,12 +109,13 @@ export function buildGround(mats: Materials): Ground {
   // --- Quay surfaces ----------------------------------------------------------------------------------------------
   const setts = new Batch();
   setts.add(boxUp(HALF * 2, 0.06, QUAY_Z - 0.85 - CURB_Z), M(0, QUAY_Y - 0.06, (QUAY_Z - 0.85 + CURB_Z) / 2), { uv: 1.35 });
-  add(setts.mesh(mats.surface('setts', 0x5e5a56, { roughness: 1, normalScale: 1.3, envMapIntensity: 1.4 }), false, true));
+  // Wet near the water, with standing puddles that hold the lamps' reflections.
+  add(setts.mesh(weathered(mats.surface('setts', 0x5e5a56, { roughness: 1, normalScale: 1.3, envMapIntensity: 1.4 }), 'setts', { edgeZ: QUAY_Z }), false, true));
 
   // Pavement: one raised strip under the buildings, the plaza and the alley, with a granite kerb.
   const flags = new Batch();
   flags.add(boxUp(HALF * 2, SIDEWALK_Y - QUAY_Y + 0.06, CURB_Z + HALF), M(0, QUAY_Y - 0.06, (CURB_Z - HALF) / 2), { uv: 0.6 });
-  add(flags.mesh(mats.surface('flags', 0x7d766d, { roughness: 1, envMapIntensity: 1.3 }), false, true));
+  add(flags.mesh(weathered(mats.surface('flags', 0x7d766d, { roughness: 1, envMapIntensity: 1.3 }), 'flags', { edgeZ: 5.8 }), false, true));
   const kerb = new Batch();
   kerb.add(boxUp(HALF * 2, SIDEWALK_Y - QUAY_Y + 0.07, 0.16), M(0, QUAY_Y - 0.06, CURB_Z + 0.08), { uv: 0.9 });
   add(kerb.mesh(mats.surface('ashlar', 0x9a958d, { roughness: 1 }), true, true));
@@ -144,14 +146,14 @@ export function buildGround(mats: Materials): Ground {
     });
     x += w;
   }
-  add(caps.mesh(mats.surface('ashlar', 0x9b968e, { roughness: 1, normalScale: 0.7, envMapIntensity: 1.2 }), true, true));
+  add(caps.mesh(weathered(mats.surface('ashlar', 0x9b968e, { roughness: 1, normalScale: 0.7, envMapIntensity: 1.2 }), 'setts', { edgeZ: QUAY_Z + 1.2, amount: 0.7 }), true, true));
 
   // Iron mooring rings on the wall face, a ladder by the pier.
   const iron = new Batch();
   for (const x of [-7.5, -1.4, 6.2]) iron.add(new THREE.TorusGeometry(0.12, 0.022, 6, 16), M(x, 0.35, QUAY_Z + 0.03));
   for (let y = -0.6; y < QUAY_Y; y += 0.28) iron.add(new THREE.CylinderGeometry(0.018, 0.018, 0.38, 6).rotateZ(Math.PI / 2), M(4.15, y, QUAY_Z + 0.12));
   for (const x of [3.97, 4.33]) iron.add(new THREE.CylinderGeometry(0.022, 0.022, 2.0, 6), M(x, -0.2, QUAY_Z + 0.12));
-  add(iron.mesh(mats.plain(0x2a2420, 0.6, 0.7), true, true));
+  add(iron.mesh(weathered(mats.plain(0x2a2420, 0.6, 0.7), 'iron'), true, true));
 
   // --- Harbour floor: sand and grit, with stones -------------------------------------------------------------------
   const W = HALF * 2;

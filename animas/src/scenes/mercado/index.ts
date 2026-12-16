@@ -9,6 +9,7 @@ import { batches, palette, realize } from './parts';
 import { buildPlaza } from './plaza';
 import { buildStalls } from './stalls';
 import { buildTruck } from './truck';
+import { buildClutter } from './clutter';
 
 /** Just after sunrise: lilac overhead, peach along the eastern horizon, a small fierce sun barely clear of it. */
 const DAWN: SkyParams = {
@@ -28,7 +29,7 @@ const DAWN: SkyParams = {
   horizonFocus: 2.5,
   stars: 0,
   envBoost: 1.0,
-  envGround: [0.3, 0.22, 0.15],
+  envGround: [0.22, 0.19, 0.18],
   envBlobs: [],
 };
 
@@ -36,12 +37,12 @@ const DAWN: SkyParams = {
 export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const { renderer, scene, shared, mats, quality } = ctx;
   scene.environment = buildEnvironment(renderer, DAWN);
-  scene.environmentIntensity = 0.8;
+  scene.environmentIntensity = 1.0;
   scene.add(buildSky(DAWN));
 
   // The sun: the one key light, its shadow camera fitted round the block (and the table it throws onto).
   const target = new THREE.Vector3(-1, 3, -1);
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 10.0);
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 11.0);
   sun.position.copy(target).addScaledVector(SUN_DIR, 45);
   sun.target.position.copy(target);
   sun.castShadow = true;
@@ -92,6 +93,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const truck = buildTruck(B, F, atlas, SPOT.truckRear, truckRy);
   const plaza = buildPlaza(B, F, atlas, shared);
   model.add(plaza.group);
+  const clutter = buildClutter(B, F, atlas);
+  model.add(clutter.group);
   realize(B, P, model, pickables);
   for (const m of F.build()) {
     model.add(m);
@@ -126,10 +129,11 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     max: new THREE.Vector3(HALL.x1 - 0.16, 10.0, HALL.z1 + 0.05),
     softLo: new THREE.Vector3(0.0, 0.25, 0.0),
     softHi: new THREE.Vector3(0.0, 0.4, 0.3),
-    steps: quality.ao ? 44 : 28,
-    density: 0.7,
+    steps: quality.ao ? 56 : 32,
+    density: 1.15,
     color: sunTint.clone().multiplyScalar(2.6),
     hall: true,
+    gobo: true,
     lowY: 3.0,
     lowK: 0.4,
   });
@@ -154,9 +158,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   });
   model.add(hallAir.mesh, plazaAir.mesh, motes.mesh);
   const fog = fogSheets(shared, rig.fx, [
-    { x: 4.5, y: 1.25, z: 4.5, w: 11, d: 11, density: 0.08 },
-    { x: -3.5, y: 1.45, z: 5.5, w: 12, d: 8, density: 0.06 },
-    { x: 6.0, y: 1.6, z: -2.5, w: 8, d: 8, density: 0.05 },
+    { x: 4.5, y: 1.1, z: 4.5, w: 11, d: 11, density: 0.055 },
+    { x: -3.5, y: 1.3, z: 5.5, w: 12, d: 8, density: 0.045 },
+    { x: 6.0, y: 1.5, z: -2.5, w: 8, d: 8, density: 0.04 },
   ]);
   model.add(fog);
   const steam = new Smoke(shared, rig.fx, 70, new THREE.Vector3(0.05, 0, 0.03));
@@ -167,7 +171,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     parts: [
       { update: (t) => rig.update(t) },
       { update: () => (hallAir.update(), plazaAir.update(), motes.update()) },
-      { update: (t) => hall.update(t) },
+      { update: (t) => (hall.update(t), clutter.update(t)) },
       plaza,
       life,
       steam,
@@ -175,11 +179,11 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     pickables,
     view: { target: new THREE.Vector3(-1.6, 2.2, -1.6), azimuth: 0.42, polar: 1.02, distance: 47 },
     look: {
-      exposure: 0.55,
-      shadowTint: [0.88, 0.92, 1.12],
-      shadowAmount: 0.5,
-      highlightTint: [1.08, 1.0, 0.9],
-      highlightAmount: 0.45,
+      exposure: 0.6,
+      shadowTint: [0.84, 0.91, 1.17],
+      shadowAmount: 0.6,
+      highlightTint: [1.1, 1.0, 0.86],
+      highlightAmount: 0.5,
       saturation: 1.12,
       bloom: 0.05,
     },

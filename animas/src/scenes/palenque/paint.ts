@@ -234,3 +234,79 @@ export function photoTexture(): THREE.CanvasTexture {
   g.fill();
   return tex(c, true, false);
 }
+
+/**
+ * The board over the gate: weathered planks, the name hand-lettered in oxblood with a mustard shadow, a line of
+ * smaller lettering under it, and a painted agave either side.
+ */
+export function signTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 256;
+  const [c, g] = canvas(W, H);
+  const r = rng(907);
+  // planks: three boards, grain, gaps
+  for (let k = 0; k < 3; k++) {
+    const y0 = (k * H) / 3;
+    g.fillStyle = `hsl(${30 + r() * 6},${22 + r() * 8}%,${58 + r() * 8}%)`;
+    g.fillRect(0, y0, W, H / 3);
+    for (let i = 0; i < 90; i++) {
+      g.strokeStyle = `hsla(28,30%,${30 + r() * 25}%,${0.12 + r() * 0.2})`;
+      g.lineWidth = 0.6 + r() * 1.6;
+      const y = y0 + r() * (H / 3);
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(W * 0.3, y + (r() - 0.5) * 8, W * 0.7, y + (r() - 0.5) * 8, W, y + (r() - 0.5) * 6);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(40,24,12,0.7)';
+    g.fillRect(0, y0, W, 3);
+  }
+  // whitewash, mostly worn away
+  for (let i = 0; i < 220; i++) {
+    g.fillStyle = `rgba(236,226,206,${0.05 + r() * 0.12})`;
+    g.fillRect(r() * W, r() * H, 20 + r() * 120, 4 + r() * 18);
+  }
+  // the lettering
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '600 104px "Cormorant Garamond", Georgia, serif';
+  g.fillStyle = 'rgba(196,140,40,0.9)';
+  g.fillText('PALENQUE DE LA LOMA', W / 2 + 4, H * 0.42 + 4);
+  g.fillStyle = '#6a1a16';
+  g.fillText('PALENQUE DE LA LOMA', W / 2, H * 0.42);
+  g.font = 'italic 500 40px "Cormorant Garamond", Georgia, serif';
+  g.fillStyle = '#3a2a1e';
+  g.fillText('mezcal de olla y cobre  ·  hecho a mano', W / 2, H * 0.8);
+  // painted agaves at either end
+  for (const cx of [62, W - 62]) {
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + (i - 4) * 0.32;
+      g.strokeStyle = '#3a5a50';
+      g.lineWidth = 9 - Math.abs(i - 4);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx, H * 0.78);
+      g.quadraticCurveTo(cx + Math.cos(a) * 30, H * 0.78 + Math.sin(a) * 40, cx + Math.cos(a) * 52, H * 0.78 + Math.sin(a) * 92);
+      g.stroke();
+    }
+  }
+  // flaking and dirt
+  const id = g.getImageData(0, 0, W, H);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const x = (i / 4) % W;
+    const y = Math.floor(i / 4 / W);
+    const n = Math.sin(x * 0.071 + y * 0.13) * Math.sin(x * 0.023 - y * 0.05) + (r() - 0.5) * 0.3;
+    if (n > 0.62) {
+      d[i] = d[i] * 0.55 + 70;
+      d[i + 1] = d[i + 1] * 0.55 + 50;
+      d[i + 2] = d[i + 2] * 0.55 + 34;
+    }
+    const k = 0.86 + 0.14 * Math.sin(y * 0.02) + (r() - 0.5) * 0.06;
+    d[i] *= k;
+    d[i + 1] *= k;
+    d[i + 2] *= k;
+  }
+  g.putImageData(id, 0, 0);
+  return tex(c, true, false);
+}

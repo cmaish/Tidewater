@@ -23,6 +23,19 @@ export interface Kit {
   blade: Batch;
   /** Window glass: specular only, in the effects layer. */
   glass: Batch;
+  /** Printed paper and enamel from the atlas, lit by the scene (magazines, bills, street plates). */
+  print: Batch;
+  /** The corner block's brick. */
+  brick: Batch;
+  /** Streaks of grime under ledges and sills (decals). */
+  grime: Batch;
+  /** The apartments' rooms, seen through their windows (interior-mapped; per-window data in the vertex colour). */
+  rooms: Batch;
+  /** Indoors (the café's room): painted and polished things, and metal; no shadows cast, not in the street's mirror. */
+  inner: Batch;
+  innerMetal: Batch;
+  /** Small outdoor detail (pigeons, litter, spokes): painted, casts no shadows, left out of the mirror. */
+  fine: Batch;
   /** Marquee bulbs: where, their place in the chase, and which chase. */
   bulbs: { p: THREE.Vector3; seq: number; group: number }[];
 }
@@ -39,6 +52,13 @@ export function newKit(): Kit {
     neon: new Batch(),
     blade: new Batch(),
     glass: new Batch(),
+    print: new Batch(),
+    brick: new Batch(),
+    grime: new Batch(),
+    rooms: new Batch(),
+    inner: new Batch(),
+    innerMetal: new Batch(),
+    fine: new Batch(),
     bulbs: [],
   };
 }
