@@ -312,8 +312,8 @@ export function buildFolk(atlas: THREE.Texture): Folk {
 
   // --- The cat under the car. ---
   const cat = buildCat();
-  cat.group.position.set(CAR.x - 0.75, STREET_Y, CAR.z + 0.62);
-  cat.group.rotation.y = 0.35;
+  cat.group.position.set(CAR.x - 0.55, STREET_Y, CAR.z + 0.86);
+  cat.group.rotation.y = 0.5;
   tf.group.add(cat.group);
   tf.animate((t) => {
     cat.tail.rotation.y = Math.sin(t * 1.3) * 0.5 + Math.sin(t * 3.1) * 0.12;
@@ -327,7 +327,7 @@ export function buildFolk(atlas: THREE.Texture): Folk {
 
 /** A small black cat, sitting tidily with its tail round it; head and tail move. Its eyes catch the headlamps. */
 function buildCat(): { group: THREE.Group; head: THREE.Object3D; tail: THREE.Object3D } {
-  const fur = new THREE.MeshStandardMaterial({ color: 0x141312, roughness: 0.75 });
+  const fur = new THREE.MeshStandardMaterial({ color: 0x2c2926, roughness: 0.7 });
   const group = new THREE.Group();
   const body = new Batch();
   body.add(new THREE.SphereGeometry(1, 14, 10), M(0, 0.12, -0.03, 0, -0.35, 0, 0.085, 0.13, 0.11));

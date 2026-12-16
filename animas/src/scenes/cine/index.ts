@@ -191,7 +191,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(key, key.target);
   const rig = createRig(scene, { keyDir: SKY.keyDir, keyFx: new THREE.Vector3(0.12, 0.14, 0.2), ambientFx: new THREE.Vector3(0.05, 0.04, 0.045) }, key);
   rig.add(key, 0);
-  const hemi = new THREE.HemisphereLight(0x2a3450, 0x1c120a, 0.32);
+  const hemi = new THREE.HemisphereLight(0x2a3450, 0x1c120a, 0.42);
   scene.add(hemi);
   rig.add(hemi, 0);
 
@@ -359,9 +359,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       folk,
     ],
     pickables,
-    view: { target: new THREE.Vector3(-2.6, 2.7, 0.9), azimuth: 0.4, polar: 1.17, distance: 40, minPolar: 0.45, maxPolar: 1.42, minDistance: 16, maxDistance: 72 },
+    view: { target: new THREE.Vector3(-2.3, 4.6, 0.2), azimuth: 0.32, polar: 1.17, distance: 44, minPolar: 0.45, maxPolar: 1.42, minDistance: 16, maxDistance: 72 },
     look: {
-      exposure: 1.3,
+      exposure: 1.45,
       bloom: 0.075,
       vignette: 0.38,
       grain: 0.04,

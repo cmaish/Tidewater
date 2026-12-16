@@ -94,7 +94,7 @@ void main() {
   // The quad: x across the streak, y from its head (0) back along its tail (1).
   vec3 q = p - axis * len * position.y;
   vec3 toCam = normalize(cameraPosition - q);
-  vec3 side = normalize(cross(axis, toCam));
+  vec3 side = normalize(cross(toCam, axis));
   vec4 vp = viewMatrix * vec4(q, 1.0);
   float pix = -vp.z * uPixel;
   float w0 = 0.011;
@@ -104,7 +104,7 @@ void main() {
 
   // Lit by what's near: each lamp, more when it's behind the drop (light scatters forward through water), the
   // headlamp cones, and a little of the overcast.
-  vec3 c = uAmbient * 2.2 + vec3(0.02, 0.018, 0.02);
+  vec3 c = uAmbient * 3.0 + vec3(0.03, 0.027, 0.03);
   for (int i = 0; i < FX_LIGHTS; i++) {
     vec3 L = uLightPos[i] - p;
     float d2 = dot(L, L);
@@ -112,7 +112,7 @@ void main() {
     c += uLightCol[i] * (0.4 + 3.0 * back) / (1.0 + d2 * 0.35);
   }
   c += headLight(p, toCam) * 1.4;
-  vCol = c * bright * uGain * alive * (w0 / w) * 1.9;
+  vCol = c * bright * uGain * alive * (w0 / w) * 0.9;
   if (alive < 0.5) q = vec3(0.0, -200.0, 0.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
 }`,
@@ -193,7 +193,7 @@ export function buildRain(shared: SharedUniforms, fx: FxLights, head: HeadLamps,
   drips.renderOrder = 6;
   group.add(drips);
 
-  group.add(buildSplashes(shared, fx, head, Math.round(count * 0.16)));
+  group.add(buildSplashes(shared, fx, head, Math.round(count * 0.1)));
 
   return {
     group,
@@ -248,13 +248,13 @@ void main() {
   vec3 q = p + side * position.x * s * 1.6 + vec3(0.0, position.y * s, 0.0);
   vUv = vec2(position.x * 2.0, position.y);
   vAge = u;
-  vec3 c = uAmbient * 0.5;
+  vec3 c = uAmbient * 1.2;
   for (int i = 0; i < FX_LIGHTS; i++) {
     vec3 L = uLightPos[i] - p;
-    c += uLightCol[i] / (1.0 + dot(L, L) * 0.4);
+    c += uLightCol[i] / (1.0 + dot(L, L) * 0.6);
   }
   c += headLight(p + vec3(0.0, 0.2, 0.0), toCam);
-  vCol = c * alive * step(u, 1.0) * 0.5;
+  vCol = min(c, vec3(1.2)) * alive * step(u, 1.0) * 0.16;
   if (alive < 0.5 || u > 1.0) q = vec3(0.0, -200.0, 0.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
 }`,

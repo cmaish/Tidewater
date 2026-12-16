@@ -277,7 +277,7 @@ export function buildCinema(kit: Kit): Cinema {
   // Tie rods up to the facade.
   for (const x of [mx0 + 0.4, mx1 - 0.4]) {
     const a = new THREE.Vector3(x, my1 + 0.02, mz1 + 0.12);
-    const b = new THREE.Vector3(x, my1 + 2.2, FACADE_Z);
+    const b = new THREE.Vector3(x, my1 + 1.3, FACADE_Z);
     const g = new THREE.CylinderGeometry(0.03, 0.03, a.distanceTo(b), 6);
     const mid = a.clone().add(b).multiplyScalar(0.5);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
