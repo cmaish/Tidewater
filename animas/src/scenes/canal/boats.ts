@@ -1,6 +1,7 @@
 import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, tubeAlong, type Figure, type Halos, type Materials, type Rig, type SharedUniforms, type Style, type Townsfolk } from '../../common';
 import { LANDING, LANE_MID, LANE_MOORED, LANE_SOUTH, WY, ground } from './layout';
 import { PAPER, hullBandTexture, hullWearTexture, nameBoardTexture, type BoardPaint } from './paint';
+import { reach } from '../../world/people';
 import type { CanalWater } from './water';
 
 /**
@@ -491,7 +492,6 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
   const anims: ((t: number, dt: number) => void)[] = [];
   const poleMat = mats.plain(0xb8a478, 0.6, 0, { vertexColors: false });
   const brass = mats.plain(0xc89a40, 0.3, 0.9);
-  const ox = mats.plain(0x6a3a1a, 0.4);
   const darkWood = mats.plain(0x2a1810, 0.45);
 
   const place = (f: Figure, parent: THREE.Object3D, p: THREE.Vector3, ry: number) => {
@@ -712,7 +712,8 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     florinda.update(t);
   });
 
-  // The trio on Celestina: guitar, violin and trumpet, at the bow end; a couple at the table listening.
+  // A quartet on Celestina at the bow end (guitar, violin, trumpet and a big bass guitar), a couple listening at the
+  // table. Each player's hands are placed on the instrument every frame: fretting, strumming, bowing, on the valves.
   {
     const p = celestina.p;
     const charro = (jacket: number, band: number, sugar: number): Style => ({ jacket, trousers: jacket, tie: 0x9a1a1a, bowtie: true, hat: 'sombrero', hatColor: jacket === 0xd8d0c0 ? 0xd8d0c0 : 0x1a1a1a, band, studs: true, sugar });
@@ -720,119 +721,133 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     const guitarist = folk.figure(charro(0x161616, 0xbdbdbd, 0x1aa0c8), 0, 0, 0, 0);
     const violinist = folk.figure(charro(0x4a1022, 0xd8b050, 0xe0287a), 0, 0, 0, 0);
     const trumpeter = folk.figure(charro(0xd8d0c0, 0xc0a040, 0x20a060), 0, 0, 0, 0);
+    const bassist = folk.figure(charro(0x1a2a4a, 0xc0c0c0, 0xff8a1e), 0, 0, 0, 0);
     place(guitarist, p.group, new THREE.Vector3(gx + 0.15, FLOOR, -0.42), -Math.PI / 2 - 0.5);
     place(violinist, p.group, new THREE.Vector3(gx + 0.35, FLOOR, 0.02), -Math.PI / 2);
     place(trumpeter, p.group, new THREE.Vector3(gx + 0.15, FLOOR, 0.45), -Math.PI / 2 + 0.5);
-    // Guitar.
-    const guitar = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.12, 0.01], [0.15, 0.09], [0.1, 0.19], [0.12, 0.28], [0.09, 0.36], [0, 0.37]].map(([a, b]) => new THREE.Vector2(a, b)), 16).scale(1, 1, 0.35), mats.plain(0xb0743a, 0.35, 0, { vertexColors: false }));
-    body.rotation.x = Math.PI / 2;
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.025), darkWood);
-    neck.position.set(0, 0.56, 0.02);
-    const g0 = new THREE.Group();
-    g0.add(body, neck);
-    guitar.add(g0);
-    guitar.position.set(-0.02, -0.12, 0.16);
-    guitar.rotation.set(0, 0, 1.15);
-    folk.attach(guitarist.bones[B.spine], guitar);
-    // Violin under the chin, and its bow.
+    place(bassist, p.group, new THREE.Vector3(1.72, FLOOR, 0.5), -Math.PI / 2 + 0.75);
+    const lit = mats.plain(0xffffff, 0.35);
+    // Guitar and bass: built standing up (body at the bottom, soundboard to +z), then slung across the belly with
+    // the neck up to the player's left.
+    const stringed = (sc: number, wood: number) => {
+      const bb = new Batch();
+      const prof = [[0, 0], [0.12, 0.012], [0.15, 0.09], [0.105, 0.19], [0.122, 0.28], [0.094, 0.36], [0, 0.372]];
+      bb.add(new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u * sc, v * sc)), 16), M(0, 0, 0, 0, 0, 0, 1, 1, 0.3), { color: wood });
+      bb.add(new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u * sc * 1.01, v * sc)), 16), M(0, 0, 0, 0, 0, 0, 1, 1, 0.18), { color: 0x2a170c });
+      bb.add(new THREE.CircleGeometry(0.036 * sc, 12), M(0, 0.255 * sc, 0.0368 * sc), { color: 0x080503 });
+      bb.add(new THREE.BoxGeometry(0.07 * sc, 0.012 * sc, 0.01 * sc), M(0, 0.11 * sc, 0.038 * sc), { color: 0x2a170c });
+      bb.add(new THREE.BoxGeometry(0.042 * sc, 0.42 * sc, 0.024 * sc), M(0, 0.57 * sc, 0.012 * sc), { color: 0x2a170c });
+      bb.add(new THREE.BoxGeometry(0.055 * sc, 0.1 * sc, 0.018 * sc), M(0, 0.825 * sc, 0.004 * sc, 0, -0.25), { color: 0x2a170c });
+      const g = new THREE.Group();
+      g.add(bb.mesh(lit, true, true));
+      const neckDir = new THREE.Vector3(0.8, 0.58, 0.16).normalize();
+      const face = new THREE.Vector3(-0.12, 0.22, 0.97);
+      face.addScaledVector(neckDir, -face.dot(neckDir)).normalize();
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(neckDir, face), neckDir, face));
+      g.position.set(-0.06 - (sc - 1) * 0.05, 0.03 - (sc - 1) * 0.12, 0.21 + (sc - 1) * 0.06).addScaledVector(neckDir, -0.17 * sc);
+      return { g, fret: new THREE.Vector3(0.01, 0.6 * sc, -0.028 * sc), sound: new THREE.Vector3(0, 0.25 * sc, 0.07 * sc) };
+    };
+    const guitar = stringed(1, 0xb0743a);
+    folk.attach(guitarist.bones[B.spine], guitar.g);
+    const bass = stringed(1.4, 0x8a4a22);
+    folk.attach(bassist.bones[B.spine], bass.g);
+    // Violin: built along +y (tail to scroll), top to +z; tucked under the chin on the left collarbone, pointing
+    // forward and left, its top turned a little toward the bow. The bow rides the strings by the bridge.
     const violin = new THREE.Group();
-    const vb = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0.01], [0.08, 0.06], [0.05, 0.12], [0.07, 0.18], [0.05, 0.22], [0, 0.23]].map(([a, b]) => new THREE.Vector2(a, b)), 12).scale(1, 1, 0.3), ox);
-    vb.rotation.x = Math.PI / 2;
-    const vn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.2, 0.02), darkWood);
-    vn.position.set(0, 0.32, 0.0);
-    violin.add(vb, vn);
-    violin.position.set(0.12, 1.36, 0.1);
-    violin.rotation.set(-0.3, 0.2, 1.2);
-    violinist.mesh.add(violin);
-    violin.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.6, 4), darkWood);
-    bow.position.set(0, -0.26, 0.05);
-    bow.rotation.set(0, 0, 1.4);
-    folk.attach(violinist.bones[B.foreR], bow);
-    // Trumpet: tube and bell held up to the mouth.
+    {
+      const vb = new Batch();
+      const prof = [[0, 0], [0.07, 0.01], [0.08, 0.06], [0.05, 0.12], [0.07, 0.18], [0.05, 0.22], [0, 0.23]];
+      vb.add(new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u, v)), 12), M(0, 0, 0, 0, 0, 0, 1, 1, 0.32), { color: 0x7a3a16 });
+      vb.add(new THREE.BoxGeometry(0.022, 0.19, 0.016), M(0, 0.32, 0.012), { color: 0x1a0e08 });
+      vb.add(new THREE.SphereGeometry(0.014, 8, 6), M(0, 0.425, 0.006), { color: 0x1a0e08 });
+      vb.add(new THREE.BoxGeometry(0.04, 0.006, 0.014), M(0, 0.085, 0.03), { color: 0xd8c8a0 });
+      vb.add(new THREE.BoxGeometry(0.032, 0.05, 0.008), M(0, 0.02, 0.026), { color: 0x1a0e08 });
+      violin.add(vb.mesh(lit, true, true));
+      const dir = new THREE.Vector3(0.5, -0.12, 0.86).normalize();
+      const top = new THREE.Vector3(-0.4, 1, 0.1);
+      top.addScaledVector(dir, -top.dot(dir)).normalize();
+      violin.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(dir, top), dir, top));
+      violin.position.set(0.07, 0.05, 0.05);
+    }
+    folk.attach(violinist.bones[B.chest], violin);
+    const bowDir = new THREE.Vector3(1, 0, 0.12).normalize();
+    const bridgeAt = new THREE.Vector3(0, 0.085, 0.045);
+    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0045, 0.62, 5), darkWood);
+    bow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bowDir);
+    bow.castShadow = true;
+    violin.add(bow);
+    // Trumpet: tube, valves and bell, held level at the mouth, bell out front.
     const trumpet = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.38, 8), brass);
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.014, 0.12, 14, 1, true), brass);
-    bell.position.y = 0.24;
-    const valves = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.04), brass);
-    valves.position.set(0, 0.02, 0.02);
-    trumpet.add(tube, bell, valves);
+    {
+      const tb = new Batch();
+      tb.add(new THREE.CylinderGeometry(0.011, 0.011, 0.36, 8), M(0, 0, 0));
+      tb.add(new THREE.CylinderGeometry(0.011, 0.011, 0.22, 8), M(0, 0.03, -0.045));
+      tb.add(new THREE.TorusGeometry(0.0225, 0.011, 6, 10, Math.PI), M(0, 0.14, -0.0225, Math.PI / 2));
+      tb.add(new THREE.CylinderGeometry(0.06, 0.012, 0.12, 14, 1, true), M(0, 0.24, 0));
+      for (let k = 0; k < 3; k++) tb.add(new THREE.CylinderGeometry(0.009, 0.009, 0.09, 6), M(0, -0.01 + k * 0.024, -0.02, 0, Math.PI / 2));
+      tb.add(new THREE.CylinderGeometry(0.008, 0.014, 0.03, 8), M(0, -0.19, 0));
+      trumpet.add(tb.mesh(brass, true, true));
+    }
     trumpet.position.set(0, 1.5, 0.28);
     trumpet.rotation.set(Math.PI / 2 - 0.15, 0, 0);
     trumpeter.mesh.add(trumpet);
-    trumpet.traverse((o) => ((o as THREE.Mesh).castShadow = true));
     // Listeners at the table.
     const he = folk.figure({ jacket: 0xe8dcc0, trousers: 0x3a3a3a, tie: 0x8a1a2a, hat: 'fedora', hatColor: 0x3a2a1a, band: 0x1a1210 }, 0, 0, 0, 0);
     const she = folk.figure({ jacket: 0, trousers: 0, dress: 0x8a2ab0, ruffle: 0x14101a, hat: 'flowers', hatColor: 0x1e141e, sugar: 0xffd23a, scale: 0.95 }, 0, 0, 0, 0);
     seated(he, p.group, p.seats[4]);
     seated(she, p.group, p.seats[8]);
-    // A fourth player with a big-bodied bass guitar, a step back from the others.
-    const bassist = folk.figure(charro(0x1a2a4a, 0xc0c0c0, 0xff8a1e), 0, 0, 0, 0);
-    place(bassist, p.group, new THREE.Vector3(1.72, FLOOR, 0.5), -Math.PI / 2 + 0.75);
-    const bass = new THREE.Group();
-    {
-      const bb = new Batch();
-      const lathe = new THREE.LatheGeometry([[0, 0], [0.17, 0.015], [0.22, 0.13], [0.16, 0.27], [0.19, 0.4], [0.13, 0.5], [0, 0.51]].map(([a, b]) => new THREE.Vector2(a, b)), 18);
-      // the body stands on edge: its depth (lathe z) squashed, the lathe's axis along the neck
-      bb.add(lathe, M(0, 0, 0, 0, 0, 0, 1, 1, 0.5), { color: 0x8a4a22 });
-      bb.add(new THREE.CircleGeometry(0.05, 14), M(0, 0.3, 0.087), { color: 0x1a120c });
-      bb.add(new THREE.BoxGeometry(0.05, 0.36, 0.03), M(0, 0.68, 0.0), { color: 0x2a1810 });
-      bb.add(new THREE.BoxGeometry(0.07, 0.12, 0.03), M(0, 0.9, 0.0), { color: 0x2a1810 });
-      bb.add(new THREE.BoxGeometry(0.1, 0.025, 0.02), M(0, 0.1, 0.1), { color: 0x2a1810 });
-      bass.add(bb.mesh(mats.plain(0xffffff, 0.35), true, true));
-    }
-    bass.position.set(-0.02, -0.16, 0.2);
-    bass.rotation.set(0, 0, 1.0);
-    folk.attach(bassist.bones[B.spine], bass);
+    const tmp = new THREE.Vector3();
+    /** A point on a prop, in the player's own space (what reach wants). */
+    const inFigure = (f: Figure, prop: THREE.Object3D, q: THREE.Vector3) => f.mesh.worldToLocal(prop.localToWorld(tmp.copy(q))).clone();
+    const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     anims.push((t) => {
       const beat = t * 2.2 * Math.PI;
-      {
-        const b = bassist.bones;
-        bassist.rest();
-        b[B.spine].rotation.x = 0.1;
-        b[B.armL].rotation.set(-0.7, 0, 0.85);
-        b[B.foreL].rotation.set(-1.45, 0, 0.15);
-        b[B.armR].rotation.set(-0.4, 0, -0.5);
-        b[B.foreR].rotation.set(-1.2 + Math.max(0, Math.sin(beat)) * 0.18, 0, -0.8);
-        b[B.head].rotation.set(0.12 + Math.sin(beat) * 0.04, -0.3, 0);
-        b[B.thighL].rotation.x = -Math.max(0, Math.sin(beat)) * 0.06;
+      // the stringed pair: left hand on the frets (moving between chords), right hand strumming or plucking
+      for (const [f, ins, k] of [
+        [guitarist, guitar, 0],
+        [bassist, bass, 1],
+      ] as const) {
+        const b = f.bones;
+        f.rest();
+        b[B.spine].rotation.x = 0.08 + k * 0.04;
+        b[B.chest].rotation.x = 0.05;
+        b[B.head].rotation.set(0.12 + Math.sin(beat + k) * 0.05, k ? -0.25 : 0.15, Math.sin(t * 0.5 + k) * 0.06);
+        b[B.hips].rotation.z = Math.sin(beat * 0.5 + k) * 0.025;
+        b[k ? B.thighL : B.thighR].rotation.x = -Math.max(0, Math.sin(beat)) * 0.07;
+        f.mesh.updateMatrixWorld(true);
+        const chord = Math.floor(t / (k ? 3.4 : 2.85) + k) % 3;
+        reach(f, 'L', inFigure(f, ins.g, ins.fret.clone().setY(ins.fret.y - 0.04 + chord * 0.045)), { elbow: V3(0.3, -1, -0.2), roll: 0.35 });
+        const strum = k ? Math.max(0, Math.sin(beat)) : Math.sin(beat * 2);
+        reach(f, 'R', inFigure(f, ins.g, ins.sound.clone().add(V3(strum * 0.035, strum * 0.01, 0))), { elbow: V3(-0.4, -0.2, -1), roll: -0.25 });
+        if (B.handR !== undefined) b[B.handR].rotation.x = strum * 0.2;
       }
       {
-        const b = guitarist.bones;
-        guitarist.rest();
-        b[B.spine].rotation.x = 0.08;
-        b[B.armL].rotation.set(-0.85, 0, 0.75);
-        b[B.foreL].rotation.set(-1.5, 0, 0.1);
-        b[B.armR].rotation.set(-0.55, 0, -0.45);
-        b[B.foreR].rotation.set(-1.35 + Math.sin(beat * 2) * 0.12, 0, -0.75 + Math.sin(beat * 2) * 0.1);
-        b[B.head].rotation.x = 0.1 + Math.sin(beat) * 0.05;
-        b[B.thighR].rotation.x = -Math.max(0, Math.sin(beat)) * 0.08;
-        b[B.hips].rotation.z = Math.sin(beat * 0.5) * 0.03;
-      }
-      {
-        const b = violinist.bones;
-        violinist.rest();
-        b[B.armL].rotation.set(-1.35, 0, 0.55);
-        b[B.foreL].rotation.set(-1.1, 0, 0.6);
-        const bowing = Math.sin(t * 2.6);
-        b[B.armR].rotation.set(-1.0 + bowing * 0.12, 0, -0.5 - bowing * 0.25);
-        b[B.foreR].rotation.set(-1.0 - bowing * 0.35, 0, 0.3);
-        b[B.head].rotation.set(0.2, 0, 0.35);
+        const f = violinist;
+        const b = f.bones;
+        f.rest();
         b[B.spine].rotation.z = Math.sin(t * 0.9) * 0.05;
+        // chin down on the rest, the head tipped onto the violin
+        b[B.head].rotation.set(0.28, 0.35, -0.3);
+        f.mesh.updateMatrixWorld(true);
+        reach(f, 'L', inFigure(f, violin, V3(0, 0.36, -0.018)), { elbow: V3(-0.2, -1, 0.1), roll: 0.6 });
+        const along = 0.08 + 0.38 * (0.5 + 0.5 * Math.sin(t * 2.6));
+        const frog = bridgeAt.clone().addScaledVector(bowDir, along);
+        bow.position.copy(bridgeAt).addScaledVector(bowDir, along - 0.31);
+        reach(f, 'R', inFigure(f, violin, frog), { elbow: V3(-1, -0.3, -0.2), roll: -0.2 });
       }
       {
-        const b = trumpeter.bones;
-        trumpeter.rest();
+        const f = trumpeter;
+        const b = f.bones;
+        f.rest();
         const blow = Math.sin(t * 0.7) * 0.5 + 0.5;
-        b[B.armR].rotation.set(-1.35, 0, -0.15);
-        b[B.foreR].rotation.set(-0.9, 0, 0.6);
-        b[B.armL].rotation.set(-1.25, 0, 0.25);
-        b[B.foreL].rotation.set(-1.0, 0, -0.6);
         b[B.spine].rotation.x = -0.12 - blow * 0.08;
         b[B.head].rotation.x = -0.15 - blow * 0.1;
         trumpet.rotation.x = Math.PI / 2 - 0.15 - blow * 0.18;
         trumpet.position.y = 1.5 + blow * 0.03;
+        f.mesh.updateMatrixWorld(true);
+        const press = Math.max(0, Math.sin(beat * 2)) * 0.008;
+        reach(f, 'R', inFigure(f, trumpet, V3(0, 0.015, -0.055 + press)), { elbow: V3(-1, -0.6, 0), roll: -0.4 });
+        reach(f, 'L', inFigure(f, trumpet, V3(0.01, -0.03, 0.03)), { elbow: V3(1, -0.6, 0), roll: 0.4 });
       }
       for (const [f, k] of [
         [he, 0],

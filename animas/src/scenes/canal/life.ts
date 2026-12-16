@@ -1,5 +1,6 @@
 import { THREE, B, Batch, Halos, M, Smoke, catenary, flame, rng, sitThighs, tubeAlong, type FxLights, type Materials, type Rig, type SharedUniforms, type Townsfolk } from '../../common';
 import { BRIDGE_X, HALF, WY, edgeN, edgeS, ground } from './layout';
+import { reach } from '../../world/people';
 import { PADDLES, type CanalWater } from './water';
 
 /**
@@ -304,7 +305,7 @@ export function buildLife(mats: Materials, shared: SharedUniforms, fx: FxLights,
     wood.add(new THREE.BoxGeometry(0.26, 0.22, 0.3), M(-0.88, 0.36, 0), { color: 0x6a5038, uv: 2 });
     wood.add(new THREE.BoxGeometry(0.5, 0.03, 0.56), M(0.58, 0.235, 0), { color: 0x2a6a9a, uv: 2 });
     // the brazier: a clay drum on the floorboards, coals glowing, a griddle with tortillas
-    const bx = 0.02;
+    const bx = -0.12;
     clay.add(new THREE.CylinderGeometry(0.17, 0.13, 0.3, 16, 1, true).translate(0, 0.15, 0), M(bx, 0.06, 0), { color: 0x9a4a28 });
     clay.add(new THREE.TorusGeometry(0.17, 0.018, 6, 16).rotateX(Math.PI / 2), M(bx, 0.36, 0), { color: 0x8a4022 });
     for (let k = 0; k < 12; k++) glow.add(new THREE.IcosahedronGeometry(0.028 + r() * 0.018, 0), M(bx + (r() - 0.5) * 0.2, 0.31 + r() * 0.03, (r() - 0.5) * 0.2, r() * 6, r() * 6), { color: r() < 0.5 ? 0xff5a10 : 0xffa030 });
@@ -358,6 +359,8 @@ export function buildLife(mats: Materials, shared: SharedUniforms, fx: FxLights,
     const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mats.plain(0xb0603a, 0.6, 0, { vertexColors: false, side: THREE.DoubleSide }));
     bowl.position.set(0, -0.27, 0.04);
     folk.attach(cust.bones[B.foreL], bowl);
+    const tmpV = new THREE.Vector3();
+    const inCook = (x: number, y: number, z: number) => cook.mesh.worldToLocal(canoe.localToWorld(tmpV.set(x, y, z))).clone();
     anims.push((t, dt) => {
       canoe.position.set(home.x, home.y + swell(home.x, home.z, t) + Math.sin(t * 0.9) * 0.008, home.z);
       canoe.rotation.set(Math.sin(t * 0.6) * 0.01, 0.05 + Math.sin(t * 0.13) * 0.03, Math.sin(t * 0.8) * 0.02);
@@ -369,13 +372,14 @@ export function buildLife(mats: Materials, shared: SharedUniforms, fx: FxLights,
         cook.rest();
         sitThighs(b);
         const fanning = Math.sin(t * 7.0);
-        b[B.spine].rotation.x = 0.32;
-        b[B.armR].rotation.set(-0.7, 0, -0.25);
-        b[B.foreR].rotation.set(-1.0 + fanning * 0.22, 0, 0.3);
+        b[B.spine].rotation.x = 0.34;
+        b[B.chest].rotation.x = 0.1;
+        b[B.head].rotation.set(0.3, Math.sin(t * 0.21) * 0.3, 0);
+        cook.mesh.updateMatrixWorld(true);
+        // the right hand fans the coals from the side; the left reaches to the griddle's edge to turn a tortilla
+        reach(cook, 'R', inCook(bx - 0.26, 0.36 + fanning * 0.03, -0.2), { elbow: new THREE.Vector3(-1, -0.4, -0.3), roll: -0.3 + fanning * 0.25 });
         const turn = Math.max(0, Math.sin(t * 0.6));
-        b[B.armL].rotation.set(-0.8 - turn * 0.2, 0, 0.15);
-        b[B.foreL].rotation.set(-0.7 - turn * 0.25, 0, -0.2);
-        b[B.head].rotation.set(0.35, Math.sin(t * 0.21) * 0.3, 0);
+        reach(cook, 'L', inCook(bx - 0.14 + turn * 0.06, 0.43 + turn * 0.04, 0.08), { elbow: new THREE.Vector3(1, -0.6, -0.3), roll: 0.2 + turn * 0.5 });
       }
       {
         const b = cust.bones;

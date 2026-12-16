@@ -219,13 +219,15 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water, sign
   // --- The boat ----------------------------------------------------------------------------------------------------
   const boat = new THREE.Group();
   const hull = boatHull();
+  // The hull's triangles face inward, so the painted outside is drawn from their backs and the planked inside
+  // from their fronts.
   const outside = new THREE.Mesh(
     hull,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, map: null, envMapIntensity: 1.1 }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, map: null, envMapIntensity: 1.1, side: THREE.BackSide }),
   );
   outside.castShadow = true;
   outside.receiveShadow = true;
-  const inside = new THREE.Mesh(hull, mats.surface('planks', 0x6e5a44, { roughness: 0.8, side: THREE.BackSide }));
+  const inside = new THREE.Mesh(hull, mats.surface('planks', 0x6e5a44, { roughness: 0.8, side: THREE.FrontSide }));
   inside.receiveShadow = true;
   boat.add(outside, inside);
   const fit = new Batch();

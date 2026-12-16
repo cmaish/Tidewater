@@ -531,7 +531,7 @@ export function buildPeople(mats: Materials, town: Record<string, THREE.Vector3>
 
   // --- The waiter, between the door and the tables, tray held high. ----------------------------------------------
   {
-    const f = makeFigure({ jacket: 0x17161a, trousers: 0x141414, shirt: 0xf2eee4, tie: 0x6a141c, bowtie: true, vest: true, apron: 0xe8e4da }, mat);
+    const f = makeFigure({ jacket: 0x17161a, trousers: 0x141414, shirt: 0xb9c6d2, tie: 0x6a141c, bowtie: true, vest: true, apron: 0xe2dccd }, mat);
     group.add(f.mesh);
     pickables.push(f.mesh);
     const tray = new THREE.Group();

@@ -505,7 +505,7 @@ export function netTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(W, W);
   g.clearRect(0, 0, W, W);
   g.strokeStyle = '#ffffff';
-  g.lineWidth = 2.2;
+  g.lineWidth = 1.7;
   const n = 8;
   const s = W / n;
   // a diamond mesh
@@ -523,10 +523,10 @@ export function netTexture(): THREE.CanvasTexture {
   for (let i = 0; i <= n; i++)
     for (let j = 0; j <= n; j++) {
       g.beginPath();
-      g.arc(i * s, j * s, 2.4, 0, Math.PI * 2);
+      g.arc(i * s, j * s, 2.0, 0, Math.PI * 2);
       g.fill();
       g.beginPath();
-      g.arc(i * s + s / 2, j * s + s / 2, 2.4, 0, Math.PI * 2);
+      g.arc(i * s + s / 2, j * s + s / 2, 2.0, 0, Math.PI * 2);
       g.fill();
     }
   return tex(c, false, true);

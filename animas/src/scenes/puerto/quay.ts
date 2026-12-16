@@ -123,10 +123,12 @@ export function buildQuayDressing(mats: Materials, atlas: SignAtlas): QuayDressi
       wood.add(new THREE.BoxGeometry(0.08, 0.06, 1.0).translate(0, 0.57, 0), tm, { color: 0x5a4632 });
       for (const sz of [-1, 1]) for (const lean of [-0.25, 0.25]) wood.add(new THREE.BoxGeometry(0.05, 0.62, 0.05).translate(0, 0.29, 0), tm.clone().multiply(M(lean * 0.4, 0, sz * 0.38, 0, 0, lean)), { color: 0x5a4632 });
     }
+    // (the skiff's hull is wound with its front faces inward; mirrored, its painted outside faces out)
     const hull = boatHull();
-    hull.scale(0.6, 0.6, 0.6);
+    hull.scale(-0.6, 0.6, 0.6);
     hull.rotateZ(Math.PI);
     hull.rotateY(Math.PI / 2);
+    hull.computeVertexNormals();
     const top = base + 0.25;
     paint.add(hull, M(bx, top, bz), {
       shade: (p, _n, c) => {
@@ -171,27 +173,34 @@ export function buildQuayDressing(mats: Materials, atlas: SignAtlas): QuayDressi
     }
     wood.add(new THREE.CylinderGeometry(0.035, 0.035, zb - za + 0.3, 7).rotateX(Math.PI / 2), M(nx, barY, (za + zb) / 2), { color: 0x6a5a44 });
     // The net, hung double over the bar: each side drapes in loose folds to just above the ground.
-    const len = zb - za + 0.1;
-    for (const side of [-1, 1]) {
-      const drop = 1.55 - (side > 0 ? 0.2 : 0);
-      const g = new THREE.PlaneGeometry(len, drop, 18, 12);
+    // Two nets, each bunched where it hangs over the bar and spreading below into deep folds, the hems uneven.
+    for (const [side, z0, z1, drop, col] of [
+      [1, za + 0.05, za + 0.95, 1.5, 0x34503f],
+      [-1, za + 0.75, zb - 0.02, 1.2, 0x5a4632],
+    ] as const) {
+      const len = z1 - z0;
+      const g = new THREE.PlaneGeometry(len, drop, 22, 14);
       const p = g.attributes.position as THREE.BufferAttribute;
       const uv = g.attributes.uv as THREE.BufferAttribute;
+      const hem: number[] = [];
       for (let i = 0; i < p.count; i++) {
         const u = p.getX(i) / len + 0.5;
         const v = 0.5 - p.getY(i) / drop; // 0 at the bar, 1 at the hem
-        // gathered folds, deeper toward the hem; the hem swings out a little
-        const fold = Math.sin(u * Math.PI * 7 + side) * 0.05 * (0.3 + v) + Math.sin(u * Math.PI * 2.3) * 0.04 * v;
-        const out = side * (0.03 + v * 0.16 + fold);
-        p.setXYZ(i, out, -v * drop + Math.sin(u * Math.PI * 3) * 0.04 * v, (u - 0.5) * len * (1 - v * 0.08));
-        uv.setXY(i, u * len * 3.2, v * drop * 3.2);
+        // gathered at the bar (narrower), spreading toward the hem
+        const spread = 0.55 + 0.45 * v;
+        const fold = Math.sin(u * Math.PI * 9 + side) * 0.07 * (0.25 + v) + Math.sin(u * Math.PI * 3.1 + 1.3) * 0.05 * v;
+        const hang = drop * (0.82 + 0.18 * Math.sin(u * Math.PI * 2.6 + side * 2));
+        p.setXYZ(i, side * (0.03 + v * 0.1 + fold), -v * hang, (u - 0.5) * len * spread);
+        uv.setXY(i, u * len * 4.2, v * drop * 4.2);
+        if (v > 0.999) hem.push(i);
       }
       g.computeVertexNormals();
-      net.add(g, M(nx, barY - 0.03, (za + zb) / 2), { color: side > 0 ? 0x2f4a40 : 0x4a3a2e });
+      net.add(g, M(nx, barY - 0.03, (z0 + z1) / 2), { color: col });
       // cork floats along the hem
-      for (let k = 0; k < 7; k++) {
-        const z = za + 0.08 + (k / 6) * (zb - za - 0.16);
-        paint.add(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 8).rotateX(Math.PI / 2), M(nx + side * 0.2, barY - drop + 0.03, z + (r() - 0.5) * 0.04), { color: 0xc89a5a });
+      const tmpV = new THREE.Vector3();
+      for (let k = 0; k < hem.length; k += 3) {
+        tmpV.fromBufferAttribute(p, hem[k]);
+        paint.add(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8).rotateX(Math.PI / 2), M(nx + tmpV.x, barY - 0.03 + tmpV.y + 0.02, (z0 + z1) / 2 + tmpV.z), { color: 0xc89a5a });
       }
     }
     // A heap of net on the ground below.
@@ -331,7 +340,8 @@ function gullGeometries(): { body: THREE.BufferGeometry; head: THREE.BufferGeome
   const white = 0xf2f0ea;
   const grey = 0x9aa2aa;
   const body = new Batch();
-  body.add(new THREE.SphereGeometry(0.1, 12, 8).scale(0.95, 0.9, 1.7), M(0, 0.2, 0), { color: white });
+  body.add(new THREE.SphereGeometry(0.1, 12, 8).scale(0.78, 0.74, 1.65), M(0, 0.2, 0.01, 0, -0.12), { color: white });
+  body.add(new THREE.SphereGeometry(0.045, 8, 6), M(0, 0.26, 0.15), { color: white });
   // tail: a short wedge, dark-tipped
   body.add(new THREE.BoxGeometry(0.12, 0.025, 0.14), M(0, 0.22, -0.2, 0, -0.25), { color: grey });
   body.add(new THREE.BoxGeometry(0.1, 0.02, 0.04), M(0, 0.2, -0.27, 0, -0.25), { color: 0x1a1a1c });
@@ -347,10 +357,10 @@ function gullGeometries(): { body: THREE.BufferGeometry; head: THREE.BufferGeome
   for (const sx of [-1, 1]) head.add(new THREE.SphereGeometry(0.009, 5, 4), M(sx * 0.04, 0.012, 0.03), { color: 0x101010 });
   // a folded wing is the same piece as an open one, tucked along the body: built pointing out along +x from its root
   const wing = new Batch();
-  const wg = new THREE.PlaneGeometry(0.34, 0.13, 4, 1);
+  const wg = new THREE.PlaneGeometry(0.34, 0.13, 4, 1).translate(0.17, 0, 0);
   const wp = wg.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < wp.count; i++) {
-    const x = wp.getX(i) + 0.17;
+    const x = wp.getX(i);
     // taper toward the tip and sweep back
     wp.setY(i, wp.getY(i) * (1 - x * 1.5) - x * x * 0.5);
   }
@@ -382,7 +392,7 @@ function buildGulls(mats: Materials): { group: THREE.Group; update(t: number, dt
   ];
   const all = [...perched, ...flying];
   const geo = gullGeometries();
-  const mat = mats.plain(0xffffff, 0.6);
+  const mat = mats.plain(0xffffff, 0.6, 0, { side: THREE.DoubleSide });
   const bodyIM = new THREE.InstancedMesh(geo.body, mat, all.length);
   const legIM = new THREE.InstancedMesh(geo.legs, mat, perched.length);
   const headIM = new THREE.InstancedMesh(geo.head, mat, all.length);
@@ -396,6 +406,9 @@ function buildGulls(mats: Materials): { group: THREE.Group; update(t: number, dt
   for (const im of [bodyIM, headIM, wingIM]) im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const base = new THREE.Matrix4();
   const tmp = new THREE.Matrix4();
+  const rot = new THREE.Matrix4();
+  const rot2 = new THREE.Matrix4();
+  const mirror = new THREE.Matrix4().makeScale(-1, 1, 1);
   const place = (g: Gull, i: number, t: number) => {
     let bob = 0;
     let flap = 0;
@@ -423,12 +436,13 @@ function buildGulls(mats: Materials): { group: THREE.Group; update(t: number, dt
       const h = Math.sin(step * 12.9898 + g.seed * 78.233) * 43758.5453;
       look = ((h - Math.floor(h)) - 0.5) * 2.2;
     }
-    headIM.setMatrixAt(i, base.clone().multiply(tmp.compose(new THREE.Vector3(0, 0.31, 0.13), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, look, 0)), new THREE.Vector3(1, 1, 1))));
+    headIM.setMatrixAt(i, base.clone().multiply(tmp.compose(new THREE.Vector3(0, 0.3, 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, look, 0)), new THREE.Vector3(1, 1, 1))));
     for (const s of [-1, 1]) {
-      const w = base.clone().multiply(tmp.makeTranslation(s * 0.07, 0.24, 0.04));
-      if (g.flying) w.multiply(new THREE.Matrix4().makeRotationZ(s * flap));
-      else w.multiply(new THREE.Matrix4().makeRotationY(s > 0 ? Math.PI / 2 + 0.12 : Math.PI / 2 - 0.12)).multiply(new THREE.Matrix4().makeRotationZ(s * 0.25));
-      if (s < 0) w.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+      // the wing is built pointing out along +x; the left one is its mirror image
+      const w = base.clone().multiply(tmp.makeTranslation(s * 0.06, 0.25, 0.07));
+      if (s < 0) w.multiply(mirror);
+      if (g.flying) w.multiply(rot.makeRotationZ(flap));
+      else w.multiply(rot.makeRotationY(Math.PI / 2 - 0.1)).multiply(rot2.makeRotationX(1.2));
       wingIM.setMatrixAt(i * 2 + (s > 0 ? 1 : 0), w);
     }
   };

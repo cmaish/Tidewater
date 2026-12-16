@@ -229,7 +229,7 @@ export function buildLighthouse(mats: Materials, lights: Lights, shared: SharedU
   const coneG = new THREE.ConeGeometry(1.5, BEAM_LEN, 32, 1, true);
   coneG.translate(0, -BEAM_LEN / 2, 0);
   coneG.rotateZ(Math.PI / 2);
-  const beamMat = beamMaterial(shared, beamColor, 0.5);
+  const beamMat = beamMaterial(shared, beamColor, 0.62);
   for (const s of [0, Math.PI]) {
     const beam = new THREE.Mesh(coneG, beamMat);
     beam.rotation.y = s;

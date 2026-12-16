@@ -15,6 +15,53 @@ export interface Folk {
 
 const v3 = (x: number, z: number) => new THREE.Vector3(x, groundY(x, z), z);
 
+const UPPER = 0.28;
+const FORE = 0.2;
+const _d = new THREE.Vector3();
+const _p = new THREE.Vector3();
+const _e = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
+/** The (x, 0, z) turn that swings a bone's rest direction (straight down) onto `dir`, given in its parent's space. */
+function swing(bone: THREE.Object3D, dir: THREE.Vector3) {
+  const c = Math.asin(THREE.MathUtils.clamp(dir.x, -1, 1));
+  bone.rotation.set(Math.atan2(-dir.z, -dir.y), 0, c);
+}
+
+/**
+ * Two-bone reach: turns an upper arm and forearm so the wrist lands on `w` (in the chest's own space, where the
+ * shoulders sit at (±0.19, 0.06, 0)), the elbow bending out toward `pole`. Optionally turns the hand to point at `aim`.
+ */
+function reach(b: THREE.Bone[], side: 'L' | 'R', w: THREE.Vector3, pole: THREE.Vector3, aim?: THREE.Vector3) {
+  const arm = b[side === 'L' ? B.armL : B.armR];
+  const fore = b[side === 'L' ? B.foreL : B.foreR];
+  const hand = b[side === 'L' ? B.handL : B.handR];
+  const s = _p.set(side === 'L' ? 0.19 : -0.19, 0.06, 0);
+  _d.copy(w).sub(s);
+  const raw = _d.length();
+  if (raw < 1e-4) return;
+  _d.divideScalar(raw);
+  const len = THREE.MathUtils.clamp(raw, 0.12, UPPER + FORE - 0.002);
+  const a = (UPPER * UPPER - FORE * FORE + len * len) / (2 * len);
+  const h = Math.sqrt(Math.max(UPPER * UPPER - a * a, 0));
+  // The elbow: along the reach, pushed out toward the pole.
+  _e.copy(pole).addScaledVector(_d, -pole.dot(_d));
+  if (_e.lengthSq() < 1e-8) _e.set(side === 'L' ? 1 : -1, 0, 0);
+  _e.normalize().multiplyScalar(h).addScaledVector(_d, a).add(s);
+  _w.copy(s).addScaledVector(_d, len);
+  const u = _e.clone().sub(s).normalize();
+  swing(arm, u);
+  const f = _w.sub(_e).normalize().applyQuaternion(_q.setFromEuler(arm.rotation).invert());
+  swing(fore, f);
+  if (aim && hand) {
+    // Aim the hand from the wrist at a point, in the forearm's space.
+    const q = new THREE.Quaternion().setFromEuler(arm.rotation).multiply(_q.setFromEuler(fore.rotation));
+    const g = aim.clone().sub(s.clone().addScaledVector(_d, len));
+    if (g.lengthSq() > 1e-8) swing(hand, g.normalize().applyQuaternion(q.invert()));
+  }
+}
+
 /** An open umbrella: eight gores on ribs, the shaft, a crook handle. Its origin is the hand. */
 function umbrellaGeometry(color: THREE.ColorRepresentation): THREE.BufferGeometry {
   const b = new Batch();
