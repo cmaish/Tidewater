@@ -418,6 +418,12 @@ export function buildHall(B: Batches, atlas: Atlas): Hall {
     lights.forEach((l, k) => {
       if ((i + k) % 3 !== 1) B.glass.add(new THREE.ShapeGeometry(l, 8).rotateY(Math.PI / 2), M(x1, 2.08, zc), { color: new THREE.Color().setScalar(0.8 + r() * 0.3) });
       const cu = (k - 0.5) * (wl + 0.14);
+      // The lower panes whitewashed against the sun (as the roof is): only the upper panes let the shafts in.
+      if ((i + k) % 3 !== 1) {
+        const wh = (i + k) % 3 === 0 ? 1.74 : 1.16;
+        B.white.add(new THREE.PlaneGeometry(wl, wh).rotateY(Math.PI / 2), M(x1 + 0.006, 2.22 + wh / 2, zc - cu), { color: new THREE.Color().setScalar(0.9 + r() * 0.15) });
+        B.glow.add(new THREE.PlaneGeometry(wl, wh).rotateY(-Math.PI / 2), M(x1 - 0.006, 2.22 + wh / 2, zc - cu), { color: new THREE.Color().setScalar(0.8 + r() * 0.25) });
+      }
       for (let v = 0.72; v < top - 0.2; v += 0.58) beam(B.iron, V(x1, 2.08 + v, zc - cu - wl / 2), V(x1, 2.08 + v, zc - cu + wl / 2), 0.03, 0.03);
       beam(B.iron, V(x1, 2.08 + top - wl / 2, zc - cu), V(x1, 2.08 + top, zc - cu), 0.025, 0.025);
     });

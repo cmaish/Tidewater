@@ -36,12 +36,12 @@ export function batches(): Batches {
 /** The materials those batches become (and a few more the builders need directly). */
 export function palette(mats: Materials, atlas: THREE.Texture) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.05, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 1.6, vertexColors: true, side: THREE.DoubleSide });
-  const white = shade(new THREE.MeshStandardMaterial({ color: 0xc4baa6, roughness: 0.82, vertexColors: true, side: THREE.FrontSide }), { translucent: 0.04, key: 'white' });
+  const white = shade(new THREE.MeshStandardMaterial({ color: 0xaaa190, roughness: 0.85, vertexColors: true, side: THREE.FrontSide }), { translucent: 0.04, key: 'white' });
   white.shadowSide = THREE.DoubleSide;
   // The whitewashed glass seen from inside: lit through by the low sun.
   const glow = new THREE.MeshStandardMaterial({ color: 0x1a1814, emissive: new THREE.Color(1.0, 0.8, 0.6), emissiveIntensity: 0.55, roughness: 0.8, vertexColors: true });
   glow.shadowSide = THREE.DoubleSide;
-  const bulbs = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(1.0, 0.72, 0.4), emissiveIntensity: 14, roughness: 0.4, vertexColors: true });
+  const bulbs = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: new THREE.Color(1.0, 0.72, 0.4), emissiveIntensity: 6, roughness: 0.4, vertexColors: true });
   const coal = new THREE.MeshStandardMaterial({ color: 0x0a0806, emissive: new THREE.Color(1.0, 0.32, 0.06), emissiveIntensity: 3.5, roughness: 0.9, vertexColors: true });
   return {
     iron: own(mats.plain(0x203a30, 0.5, 0.3)),

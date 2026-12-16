@@ -127,7 +127,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     softLo: new THREE.Vector3(0.0, 0.25, 0.0),
     softHi: new THREE.Vector3(0.0, 0.4, 0.3),
     steps: quality.ao ? 44 : 28,
-    density: 0.3,
+    density: 0.7,
     color: sunTint.clone().multiplyScalar(2.6),
     hall: true,
     lowY: 3.0,
@@ -159,7 +159,6 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     { x: 6.0, y: 1.6, z: -2.5, w: 8, d: 8, density: 0.05 },
   ]);
   model.add(fog);
-  (globalThis as unknown as { __mercado: unknown }).__mercado = { hallAir, plazaAir, motes, fog, sun, scene };
   const steam = new Smoke(shared, rig.fx, 70, new THREE.Vector3(0.05, 0, 0.03));
   for (const p of plaza.steam) steam.add({ at: p, rate: 2.4, size: 0.1, life: 4.2, alpha: 0.32, color: [2.0, 1.6, 1.2], rise: 0.32, grow: 3.4 });
   model.add(steam.mesh);
@@ -174,7 +173,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       steam,
     ],
     pickables,
-    view: { target: new THREE.Vector3(-2.0, 2.6, -1.2), azimuth: 0.42, polar: 1.0, distance: 47 },
+    view: { target: new THREE.Vector3(-1.6, 2.2, -1.6), azimuth: 0.42, polar: 1.02, distance: 47 },
     look: {
       exposure: 0.55,
       shadowTint: [0.88, 0.92, 1.12],

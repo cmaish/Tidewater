@@ -221,7 +221,7 @@ name and character is original.
 
 | # | Scene | What is on the table |
 |---|-------|----------------------|
-| 1 | **Mercado del Alba** | a covered flower market at dawn: a cast-iron hall, stalls of marigolds and cockscombs, a cart being unloaded |
+| 1 | **Mercado del Alba** | a flower market opening at dawn: an iron-and-glass hall, stalls of marigolds and cockscomb, a flatbed truck being unloaded, pigeons, an atole stand |
 | 2 | **Palenque de la Loma** | a hillside agave distillery at sundown: blue agave rows, a palapa still house, the smoking earth oven, a donkey at the stone mill |
 | 3 | **Canal de las Flores** | painted pleasure boats on a garden canal at dusk, flower fields, a footbridge hung with papel picado, lanterns being lit |
 | 4 | **La Última Ola** | a foggy harbour: an art-deco cantina in pink neon, an ofrenda, a sweeping lighthouse beam, calaca townsfolk (the default) |
