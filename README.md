@@ -213,6 +213,34 @@ Any sound left unmapped stays synthesised.
 - **Saves**: `localStorage` key `tidewater:v1`. Each district stores its beat, the state it entered that beat
   in, and the moves made since, so a reload replays to exactly where you were.
 
+## Ánimas (a separate tilt-shift diorama)
+
+`animas/` is a second, standalone PWA: **Ánimas**, a tiny living model of a harbour town on the Night of the
+Dead. It is fog, an art-deco cantina called *La Última Ola* with pink neon, a hotel, papel picado and marigolds,
+an ofrenda glowing with candles, a striped lighthouse sweeping its beam over the water, a skiff on its mooring,
+and a handful of calaca townsfolk going about the evening (a guitarist, dancers, a waiter, a fisherman, a cat).
+Everything is modelled in code, and the scene is original.
+
+```sh
+npm run animas          # dev server, http://localhost:5173 (also on your LAN)
+npm run animas:build    # typecheck + production build with service worker into dist-animas/
+npm run animas:preview  # serve dist-animas/
+npm run animas:artifact # one self-contained HTML file: dist-animas-artifact/animas.html
+npm run animas:icons    # redraw animas/public/icons/ (Playwright Chromium)
+```
+
+**Controls.** Drag to orbit, pinch or scroll to zoom. Tap anything to focus the lens on it; double-tap to
+refocus on the whole model. It drifts slowly round by itself after a few seconds idle. The buttons cycle the
+slow orbit, the lens (strong / gentle / no tilt-shift) and fullscreen; `h` hides the interface.
+`?q=low` forces the light quality tier, `?fixed` turns off adaptive resolution.
+
+**Rendering** (`animas/src/pipeline.ts`): a custom WebGL2 chain on Three.js. Physically lit HDR scene with
+soft shadows from the moon, the street lamps, the cantina's room light and the lighthouse's rotating spot;
+image-based reflections from a prefiltered night sky; screen-space ambient occlusion; a planar mirror pass for
+the harbour water (refraction, absorption, wave-distorted reflection streaks, glints); a layer of volumetric
+effects (fog banks, light beams, flames, smoke, halos); scatter-as-gather bokeh depth of field for the
+tilt-shift; a bloom chain; and an AgX filmic tone map, grade, vignette and grain.
+
 ## Layout
 
 ```
@@ -228,6 +256,7 @@ src/
   ui/       HUD, title, menu, letter, end card, debug overlay
   app/      boot, play loop, finale
   tilt/     the tilt-the-table prototype
+animas/     the Ánimas diorama (its own PWA: index.html, public/, src/)
 scripts/    solver CLI, texture painter, icon generator, screenshot script, artifact inliner
 docs/       solver report
 ```

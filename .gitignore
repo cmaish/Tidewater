@@ -6,3 +6,5 @@ dev-dist
 /shots-tmp
 dist-artifact
 dist-tilt
+dist-animas
+dist-animas-artifact
