@@ -1,25 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Materials } from './materials';
-import { LAYER_FX, Pipeline, type Quality } from './pipeline';
-import { loadSurfaces } from './textures';
-import { buildAtmosphere } from './world/atmosphere';
-import { buildBuildings } from './world/buildings';
-import { buildFiesta } from './world/fiesta';
-import { buildGround } from './world/ground';
-import { buildHarbour } from './world/harbour';
-import { buildLighthouse } from './world/lighthouse';
-import { buildLights } from './world/lights';
-import { buildPeople } from './world/people';
-import { buildEnvironment, buildSky } from './world/sky';
-import { buildWater } from './world/water';
-import { buildUI } from './ui';
+import { Pipeline, defaultLook, type Quality } from './pipeline';
+import type { SceneContext, SceneInfo, Updatable } from './scene';
+import { DEFAULT_SCENE, SCENES } from './scenes';
+import { loadSurfaces, type Surface, type SurfaceMaps } from './textures';
+import { buildUI, type UI } from './ui';
 
-export interface Updatable {
-  update(t: number, dt: number): void;
-}
-
-const NEON_FONT = '700 200px Caveat, "Brush Script MT", cursive';
+export type { Updatable } from './scene';
 
 function pickQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -32,7 +20,7 @@ function pickQuality(): Quality {
   return { scale: Math.min(dpr, 1.6), msaa: 4, bokehRadius: 16, bokehStep: 1.2, reflScale: 0.5, ao: true };
 }
 
-/** The whole model: renderer, camera and controls, the world's parts, the frame loop. */
+/** The whole model: renderer, camera and controls, the current scene's parts, the frame loop, scene switching. */
 export class Diorama {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -41,6 +29,9 @@ export class Diorama {
   readonly pipeline: Pipeline;
   private parts: Updatable[] = [];
   readonly pickables: THREE.Object3D[] = [];
+  /** The scene showing now. */
+  current: SceneInfo | null = null;
+  ui: UI | null = null;
   time = 0;
   paused = false;
   /** World point the lens is focused on (null: the orbit target). */
@@ -52,22 +43,27 @@ export class Diorama {
   private slow = 0;
   autoOrbit = true;
   private idleSince = 0;
+  private surfaces: Promise<Record<Surface, SurfaceMaps>> | null = null;
+  /** Textures shared by every scene (the painted surfaces): never disposed. */
+  private keep = new Set<THREE.Texture>();
+  private loading: Promise<void> = Promise.resolve();
 
   static async start(canvas: HTMLCanvasElement, ui: HTMLDivElement): Promise<Diorama> {
-    const veil = document.createElement('div');
-    veil.className = 'veil';
-    veil.innerHTML = '<span>lighting the candles…</span>';
-    ui.appendChild(veil);
     const d = new Diorama(canvas);
-    await d.build();
-    buildUI(d, ui);
-    d.start();
-    requestAnimationFrame(() => {
-      veil.style.opacity = '0';
-      setTimeout(() => veil.remove(), 1800);
-    });
+    d.ui = buildUI(d, ui);
     (window as unknown as { __animas: Diorama }).__animas = d;
+    await d.open(Diorama.sceneFromHash());
+    d.start();
+    window.addEventListener('hashchange', () => {
+      const id = Diorama.sceneFromHash();
+      if (id !== d.current?.id) void d.open(id);
+    });
     return d;
+  }
+
+  static sceneFromHash(): string {
+    const id = location.hash.replace(/^#/, '');
+    return SCENES.some((s) => s.id === id) ? id : DEFAULT_SCENE;
   }
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -81,18 +77,12 @@ export class Diorama {
     this.pipeline = new Pipeline(this.renderer, pickQuality());
     this.controls = new OrbitControls(this.camera, canvas);
     const c = this.controls;
-    c.target.set(0.6, 2.2, 0.2);
     c.enableDamping = true;
     c.dampingFactor = 0.06;
     c.rotateSpeed = 0.55;
     c.zoomSpeed = 0.7;
     c.enablePan = false;
-    c.minDistance = 24;
-    c.maxDistance = 78;
-    c.minPolarAngle = 0.32;
-    c.maxPolarAngle = 1.36;
     c.autoRotateSpeed = 0.35;
-    this.setView(-0.58, 1.0, 50);
     c.addEventListener('start', () => {
       this.idleSince = -1;
       canvas.classList.add('dragging');
@@ -106,7 +96,7 @@ export class Diorama {
     this.resize();
   }
 
-  /** Put the camera at an azimuth (0 = looking north from the sea), a polar angle from straight down, a distance. */
+  /** Put the camera at an azimuth (0 = looking north from the front), a polar angle from straight down, a distance. */
   setView(azimuth: number, polar: number, distance: number): void {
     const t = this.controls.target;
     this.camera.position.set(
@@ -118,64 +108,96 @@ export class Diorama {
     this.controls.update();
   }
 
-  private async build(): Promise<void> {
-    const [surfaces] = await Promise.all([loadSurfaces(), document.fonts.load(NEON_FONT).catch(() => null), document.fonts.load('600 60px "Cormorant Garamond"').catch(() => null)]);
-    const mats = new Materials(surfaces);
-    const scene = this.scene;
-    const quality = this.pipeline.quality;
-    scene.environment = buildEnvironment(this.renderer);
-    scene.environmentIntensity = 0.55;
-    scene.add(buildSky());
+  /** Open a scene by id: veil the view, take the old scene apart, build the new one, lift the veil. */
+  open(id: string): Promise<void> {
+    this.loading = this.loading.then(() => this.load(id)).catch((e) => {
+      console.error(e);
+      this.ui?.fail(e);
+    });
+    return this.loading;
+  }
 
-    const lights = buildLights(scene, { shadows: quality.ao ? 'high' : 'low', extras: quality.ao });
-    const shared = this.pipeline.shared;
-    const fx = lights.fx;
-
-    const ground = buildGround(mats);
-    scene.add(ground.group);
-    this.pickables.push(...ground.pickables);
-
-    const water = buildWater(shared, fx);
-    scene.add(water.surface, water.sides);
-    this.pipeline.hideInReflection.push(water.surface, water.sides);
-
-    const buildings = buildBuildings(mats, lights, NEON_FONT);
-    scene.add(buildings.group);
-    this.pickables.push(...buildings.pickables);
-
-    const harbour = buildHarbour(mats, lights, water);
-    scene.add(harbour.group);
-    this.pickables.push(...harbour.pickables);
-
-    const lighthouse = buildLighthouse(mats, lights, shared);
-    scene.add(lighthouse.group);
-    this.pickables.push(...lighthouse.pickables);
-
-    const fiesta = buildFiesta(mats, lights, shared);
-    scene.add(fiesta.group);
-    this.pickables.push(...fiesta.pickables);
-
-    const people = buildPeople(mats, buildings.spots, harbour.spots, water);
-    scene.add(people.group);
-    this.pickables.push(...people.pickables);
-
-    const atmosphere = buildAtmosphere(shared, fx, buildings.spots, fiesta.spots);
-    scene.add(atmosphere.group);
-
-    this.parts.push(
-      { update: (t) => lights.update(t) },
-      { update: () => lighthouse.aim(this.camera) },
-      { update: (t) => ground.update(t) },
-      buildings,
-      harbour,
-      lighthouse,
-      fiesta,
-      people,
-      atmosphere,
-    );
-    void LAYER_FX;
+  private async load(id: string): Promise<void> {
+    const info = SCENES.find((s) => s.id === id) ?? SCENES.find((s) => s.id === DEFAULT_SCENE)!;
+    if (this.current?.id === info.id) return;
+    this.ui?.veil(info.veil);
+    // Let the veil paint before the (blocking) build.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const [builder, surfaces] = await Promise.all([info.load(), this.loadSurfaces()]);
+    this.clear();
+    const ctx: SceneContext = {
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      pipeline: this.pipeline,
+      shared: this.pipeline.shared,
+      mats: new Materials(surfaces),
+      quality: this.pipeline.quality,
+    };
+    const built = await builder(ctx);
+    this.current = info;
+    this.parts = built.parts;
+    this.pickables.push(...built.pickables);
+    // Lens and grade, mirror, camera.
+    const p = this.pipeline;
+    const lens = { aperture: p.look.aperture, dof: p.look.dof };
+    p.look = { ...defaultLook(), ...built.look, ...(this.time > 0 ? lens : {}) };
+    p.reflect = built.reflectionY !== undefined;
+    p.reflectionY = built.reflectionY ?? 0;
+    p.hideInReflection.length = 0;
+    p.hideInReflection.push(...(built.hideInReflection ?? []));
+    const v = built.view;
+    const c = this.controls;
+    c.target.copy(v.target);
+    c.minDistance = v.minDistance ?? 24;
+    c.maxDistance = v.maxDistance ?? 78;
+    c.minPolarAngle = v.minPolar ?? 0.32;
+    c.maxPolarAngle = v.maxPolar ?? 1.36;
+    this.setView(v.azimuth, v.polar, v.distance);
+    this.focusPoint = null;
+    this.focusDist = v.distance;
+    this.idleSince = this.time;
+    if (location.hash.replace(/^#/, '') !== info.id) history.replaceState(null, '', `#${info.id}`);
     // Compile everything up front so the first frames don't stutter.
-    this.renderer.compile(scene, this.camera);
+    this.renderer.compile(this.scene, this.camera);
+    this.ui?.show(info);
+  }
+
+  private loadSurfaces(): Promise<Record<Surface, SurfaceMaps>> {
+    if (!this.surfaces)
+      this.surfaces = loadSurfaces().then((s) => {
+        for (const m of Object.values(s)) for (const t of Object.values(m)) if ((t as THREE.Texture)?.isTexture) this.keep.add(t as THREE.Texture);
+        return s;
+      });
+    return this.surfaces;
+  }
+
+  /** Take the current scene apart and free its GPU memory (everything but the shared painted surfaces). */
+  private clear(): void {
+    const textures = new Set<THREE.Texture>();
+    const materials = new Set<THREE.Material>();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) materials.add(mat);
+      const l = o as THREE.DirectionalLight;
+      if (l.isLight && l.shadow?.map) l.shadow.dispose();
+      const sk = o as THREE.SkinnedMesh;
+      if (sk.isSkinnedMesh) sk.skeleton.dispose();
+    });
+    for (const mat of materials) {
+      for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) textures.add(v as THREE.Texture);
+      const u = (mat as THREE.ShaderMaterial).uniforms;
+      if (u) for (const k of Object.keys(u)) if ((u[k]?.value as THREE.Texture)?.isTexture) textures.add(u[k].value as THREE.Texture);
+      mat.dispose();
+    }
+    if (this.scene.environment) textures.add(this.scene.environment);
+    for (const t of textures) if (!this.keep.has(t) && t !== this.pipeline.shared.tDepth.value && t !== this.pipeline.shared.tOpaque.value && t !== this.pipeline.shared.tRefl.value) t.dispose();
+    this.scene.clear();
+    this.scene.environment = null;
+    this.scene.background = null;
+    this.parts = [];
+    this.pickables.length = 0;
   }
 
   start(): void {
@@ -187,7 +209,7 @@ export class Diorama {
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     // On a tall phone screen, widen the lens a little so the model still fits across.
-    this.camera.fov = w / h < 0.8 ? 26 / Math.max(0.55, (w / h) / 0.8) : 26;
+    this.camera.fov = w / h < 0.8 ? 26 / Math.max(0.55, w / h / 0.8) : 26;
     this.camera.updateProjectionMatrix();
     this.pipeline.setSize(w, h);
     this.canvas.style.width = `${w}px`;

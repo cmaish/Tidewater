@@ -10,7 +10,7 @@ export interface Atmosphere {
   update(t: number, dt: number): void;
 }
 
-const NOISE_GLSL = /* glsl */ `
+export const NOISE_GLSL = /* glsl */ `
 float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -23,7 +23,7 @@ float fbm(vec2 p) {
 }`;
 
 /** Low banks of sea fog: layered sheets of drifting noise, lit by the lamps and the lighthouse beams. */
-function fogMaterial(shared: SharedUniforms, fx: FxLights, density: number, seed: number): THREE.ShaderMaterial {
+export function fogMaterial(shared: SharedUniforms, fx: FxLights, density: number, seed: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { ...shared, ...fx, uDensity: { value: density }, uSeed: { value: seed } },
     transparent: true,
@@ -64,7 +64,7 @@ void main() {
 }
 
 /** Camera-facing soft discs of light (glow in damp air round lamps, the ánimas). */
-function haloMaterial(shared: SharedUniforms): THREE.ShaderMaterial {
+export function haloMaterial(shared: SharedUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { ...shared },
     transparent: true,
@@ -108,7 +108,7 @@ void main() {
 }
 
 /** Instanced billboards: positions, colours and sizes updated from the CPU. */
-class Sprites {
+export class Sprites {
   readonly mesh: THREE.Mesh;
   readonly offset: Float32Array;
   readonly color: Float32Array;
@@ -145,7 +145,7 @@ class Sprites {
 }
 
 /** Smoke puffs: soft noisy discs, normally blended, lit faintly by the lamps. */
-function smokeMaterial(shared: SharedUniforms, fx: FxLights): THREE.ShaderMaterial {
+export function smokeMaterial(shared: SharedUniforms, fx: FxLights): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { ...shared, ...fx },
     transparent: true,

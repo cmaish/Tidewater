@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => ({
   root: 'animas',
   base: './',
   publicDir: 'public',
-  server: { host: true },
+  // ANIMAS_NO_HMR=1: no live reload (for scripted screenshots while files are being edited).
+  server: { host: true, hmr: process.env.ANIMAS_NO_HMR ? false : undefined },
   build: {
     outDir: mode === 'artifact' ? '../dist-animas-artifact' : '../dist-animas',
     emptyOutDir: true,
@@ -17,6 +18,8 @@ export default defineConfig(({ mode }) => ({
     chunkSizeWarningLimit: 1200,
     // The single-file artifact build carries its texture images inline.
     assetsInlineLimit: mode === 'artifact' ? () => true : 4096,
+    // Each scene is its own chunk, loaded when opened; the single-file artifact folds them all in.
+    rollupOptions: mode === 'artifact' ? { output: { inlineDynamicImports: true } } : {},
   },
   plugins: [
     VitePWA({

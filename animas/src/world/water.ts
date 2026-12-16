@@ -42,13 +42,46 @@ export interface Water {
   ripples: THREE.Vector4[];
 }
 
-export function buildWater(shared: SharedUniforms, fx: FxLights): Water {
+/** Where a body of water lies: a rectangle in plan at height y over a bed, and the cut faces to show it in. */
+export interface WaterRegion {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  y: number;
+  bed: (x: number, z: number) => number;
+  /** Cut faces of the block that show the water in section: from a to b in plan, facing (nx, nz). */
+  faces: [number, number, number, number, number, number, number][];
+  /** Absorption per unit of depth (red goes first), and the colour of light scattered in the water. */
+  absorb?: [number, number, number];
+  scatter?: [number, number, number];
+}
+
+export const HARBOUR_WATER: WaterRegion = {
+  x0: -HALF,
+  x1: HALF,
+  z0: QUAY_Z,
+  z1: HALF,
+  y: SEA_Y,
+  bed: seabed,
+  faces: [
+    [-HALF, HALF, HALF, HALF, 0, 1, 80],
+    [HALF, HALF, HALF, QUAY_Z, 1, 0, 40],
+    [-HALF, QUAY_Z, -HALF, HALF, -1, 0, 40],
+  ],
+};
+
+export function buildWater(shared: SharedUniforms, fx: FxLights, region: WaterRegion = HARBOUR_WATER): Water {
+  const ab = region.absorb ?? [1.1, 0.42, 0.34];
+  const sc = region.scatter ?? [0.1, 0.26, 0.3];
   const normals = waterNormalTexture();
   const ripples = [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0));
   const common = {
     ...shared,
     ...fx,
     tNormal: { value: normals },
+    uAbsorb: { value: new THREE.Vector3(...ab) },
+    uScatter: { value: new THREE.Vector3(...sc) },
     uRipples: { value: ripples },
   };
 
@@ -72,6 +105,7 @@ void main() {
     fragmentShader: /* glsl */ `
 uniform sampler2D tOpaque, tDepth, tRefl, tNormal;
 uniform vec2 uResolution, uNearFar;
+uniform vec3 uAbsorb, uScatter;
 uniform float uTime, uInReflection;
 uniform vec4 uRipples[4];
 varying vec3 vWorld;
@@ -128,9 +162,9 @@ void main() {
   if (behind2 < surfZ) { ruv2 = suv; behind2 = behind; }
   float thick = max(behind2 - surfZ, 0.0);
   vec3 under = texture2D(tOpaque, ruv2).rgb;
-  vec3 trans = exp(-thick * vec3(1.1, 0.42, 0.34));
+  vec3 trans = exp(-thick * uAbsorb);
   // Light scattered in the water: dim moonlit teal, warmer near the lamps.
-  vec3 scatter = uAmbient * vec3(0.10, 0.26, 0.30) * 0.6 + fxPointLight(vWorld - vec3(0.0, 0.6, 0.0), 0.5) * vec3(0.05, 0.09, 0.08);
+  vec3 scatter = uAmbient * uScatter * 0.6 + fxPointLight(vWorld - vec3(0.0, 0.6, 0.0), 0.5) * uScatter * vec3(0.5, 0.35, 0.27);
   vec3 body = under * trans + scatter * (1.0 - exp(-thick * 0.8));
   if (uInReflection > 0.5) body = scatter;
 
@@ -160,11 +194,11 @@ void main() {
 }`,
   });
 
-  const W = HALF * 2;
-  const D = HALF - QUAY_Z;
+  const W = region.x1 - region.x0;
+  const D = region.z1 - region.z0;
   const geo = new THREE.PlaneGeometry(W, D, 60, 30);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(0, SEA_Y, QUAY_Z + D / 2);
+  geo.translate((region.x0 + region.x1) / 2, region.y, region.z0 + D / 2);
   const surface = new THREE.Mesh(geo, surfaceMat);
   surface.layers.set(LAYER_FX);
   surface.renderOrder = 1;
@@ -187,6 +221,7 @@ void main() {
     fragmentShader: /* glsl */ `
 uniform sampler2D tOpaque, tDepth;
 uniform vec2 uResolution, uNearFar;
+uniform vec3 uAbsorb, uScatter;
 uniform float uTime, uInReflection;
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -198,16 +233,16 @@ void main() {
   float behind = viewDist(texture2D(tDepth, suv).r, uNearFar.x, uNearFar.y);
   float thick = clamp(behind - surfZ, 0.0, 30.0);
   vec3 under = texture2D(tOpaque, suv).rgb;
-  vec3 trans = exp(-thick * vec3(0.55, 0.2, 0.17));
+  vec3 trans = exp(-thick * uAbsorb * 0.5);
   float depth = clamp(-vWorld.y / 2.5, 0.0, 1.0);
-  vec3 scatter = uAmbient * vec3(0.06, 0.2, 0.22) * (1.0 - depth * 0.6)
+  vec3 scatter = uAmbient * uScatter * 0.75 * (1.0 - depth * 0.6)
                + fxPointLight(vWorld, 0.35) * vec3(0.03, 0.05, 0.045) * (1.0 - depth);
   vec3 col = under * trans + scatter * (1.0 - exp(-thick * 0.35));
   // The resin face itself: a soft sheen and a bright meniscus line at the waterline.
   vec3 V = normalize(cameraPosition - vWorld);
   float F = 0.03 + 0.97 * pow(1.0 - max(dot(vNormal, V), 0.0), 5.0);
   col += uAmbient * 0.25 * F;
-  float meniscus = exp(-pow((vWorld.y - ${SEA_Y.toFixed(2)}) / 0.025, 2.0));
+  float meniscus = exp(-pow((vWorld.y - ${region.y.toFixed(3)}) / 0.025, 2.0));
   col += meniscus * (uAmbient * 0.8 + fxPointLight(vWorld, 0.4) * 0.05);
   // Fine suspended specks drifting in the water.
   float speck = step(0.9985, fract(sin(dot(floor(vWorld.xy * 60.0 + vec2(uTime * 0.6, uTime * 0.2)), vec2(12.9898, 78.233))) * 43758.5453));
@@ -225,15 +260,15 @@ void main() {
       const z0 = az + (bz - az) * t0;
       const x1 = ax + (bx - ax) * t1;
       const z1 = az + (bz - az) * t1;
-      const y0 = seabed(x0, z0);
-      const y1 = seabed(x1, z1);
+      const y0 = region.bed(x0, z0);
+      const y1 = region.bed(x1, z1);
       const tri = [
         [x0, y0, z0],
         [x1, y1, z1],
-        [x1, SEA_Y, z1],
+        [x1, region.y, z1],
         [x0, y0, z0],
-        [x1, SEA_Y, z1],
-        [x0, SEA_Y, z0],
+        [x1, region.y, z1],
+        [x0, region.y, z0],
       ];
       // wind counter-clockwise seen from outside
       const a = new THREE.Vector3(...tri[0]);
@@ -247,9 +282,7 @@ void main() {
       }
     }
   };
-  face(-HALF, HALF, HALF, HALF, 0, 1, 80);
-  face(HALF, HALF, HALF, QUAY_Z, 1, 0, 40);
-  face(-HALF, QUAY_Z, -HALF, HALF, -1, 0, 40);
+  for (const f of region.faces) face(...f);
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   sg.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));

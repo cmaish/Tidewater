@@ -627,7 +627,7 @@ export function posterTexture(seed: number, title: string, sub: string, ink: str
 }
 
 /** The engraved brass plate on the plinth. */
-export function plateTexture(): THREE.CanvasTexture {
+export function plateTexture(title = 'Á N I M A S', sub = 'La Última Ola · Noche de Muertos · escala 1:87'): THREE.CanvasTexture {
   const W = 1024;
   const H = 160;
   const [c, g] = canvas(W, H);
@@ -653,9 +653,9 @@ export function plateTexture(): THREE.CanvasTexture {
   g.textAlign = 'center';
   g.fillStyle = 'rgba(40,26,8,0.85)';
   g.font = '600 64px "Cormorant Garamond", Georgia, serif';
-  g.fillText('Á N I M A S', W / 2, 82);
+  g.fillText(title, W / 2, 82);
   g.font = 'italic 500 30px "Cormorant Garamond", Georgia, serif';
-  g.fillText('La Última Ola · Noche de Muertos · escala 1:87', W / 2, 128);
+  g.fillText(sub, W / 2, 128);
   return tex(c, true, false);
 }
 

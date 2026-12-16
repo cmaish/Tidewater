@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { buildPlinth } from '../common/plinth';
 import { Batch, M, boxUp, rockGeometry, fbm2, smooth } from '../kit';
 import type { Materials } from '../materials';
-import { plateTexture, strataTexture, walnutTexture, rng } from '../textures';
+import { strataTexture, rng } from '../textures';
 import {
   BOTTOM,
   CURB_Z,
@@ -42,41 +43,10 @@ export function buildGround(mats: Materials): Ground {
     return m;
   };
 
-  // --- The display table and the walnut plinth -----------------------------------------------------------------
-  const table = new THREE.Mesh(
-    new THREE.CircleGeometry(120, 64).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.85, metalness: 0 }),
-  );
-  table.position.y = PLINTH_BOTTOM;
-  table.receiveShadow = true;
-  group.add(table);
-
-  const wal = walnutTexture();
-  wal.map.repeat.set(1.2, 1);
-  const walnut = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: wal.map,
-    roughnessMap: wal.rough,
-    roughness: 1,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
-  });
-  const ph = BOTTOM - PLINTH_BOTTOM;
-  const plinth = new THREE.Mesh(new RoundedBoxGeometry(PLINTH_HALF * 2, ph, PLINTH_HALF * 2, 4, 0.06), walnut);
-  plinth.position.y = PLINTH_BOTTOM + ph / 2;
-  plinth.castShadow = true;
-  plinth.receiveShadow = true;
-  add(plinth);
-  // Brass plate on the front.
-  const plateMat = new THREE.MeshStandardMaterial({ map: plateTexture(), metalness: 0.95, roughness: 0.32, color: 0xffffff });
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.53, 0.02), plateMat);
-  plate.position.set(0, PLINTH_BOTTOM + ph / 2, PLINTH_HALF + 0.01);
-  group.add(plate);
-  for (const sx of [-1.58, 1.58]) {
-    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12).rotateX(Math.PI / 2), mats.plain(0x6b5430, 0.4, 1));
-    screw.position.set(sx, plate.position.y, PLINTH_HALF + 0.025);
-    group.add(screw);
-  }
+  // --- The display table, the walnut plinth and its plate -------------------------------------------------------
+  const base = buildPlinth(mats, { half: HALF, bottom: BOTTOM, plinthBottom: PLINTH_BOTTOM, plinthHalf: PLINTH_HALF, title: 'Á N I M A S', sub: 'La Última Ola · Noche de Muertos · escala 1:87' });
+  group.add(base.group);
+  pickables.push(...base.pickables);
 
   // --- The block's cut faces: layered earth, following the top of the model along each edge ----------------------
   const strata = strataTexture();

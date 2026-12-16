@@ -13,7 +13,7 @@ export interface Fiesta {
   update(t: number, dt: number): void;
 }
 
-const PAPEL_COLORS = [0xff2e88, 0xff8a00, 0xffd200, 0x00b8c4, 0x8e44ff, 0x2ecc71, 0xff3b3b, 0xffffff];
+export const PAPEL_COLORS = [0xff2e88, 0xff8a00, 0xffd200, 0x00b8c4, 0x8e44ff, 0x2ecc71, 0xff3b3b, 0xffffff];
 
 /** Candle flames: camera-facing quads, teardrop-shaped, flickering, very bright at the core. */
 export class Flames {
@@ -92,7 +92,7 @@ void main() {
 }
 
 /** Marigold pom-poms (cempasúchil) as one instanced mesh. */
-class Marigolds {
+export class Marigolds {
   private mats: THREE.Matrix4[] = [];
   private cols: THREE.Color[] = [];
   private r = rng(71);
@@ -127,48 +127,11 @@ class Marigolds {
   }
 }
 
-export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUniforms): Fiesta {
-  const group = new THREE.Group();
-  const pickables: THREE.Object3D[] = [];
-  const spots: Record<string, THREE.Vector3> = {};
-  const r = rng(303);
-  const wood = new Batch();
-  const wire = new Batch();
-  const bulbs = new Batch();
-  const cloth = new Batch();
-  const wax = new Batch();
-  const clay = new Batch();
-  const jars = new Batch();
-  const sugar = new Batch();
-  const flames = new Flames(shared);
-  const flowers = new Marigolds();
-  // Tiny papel picado on the altar's tiers (filled in while building the tiers).
-  const fringe: [THREE.BufferGeometry, THREE.Matrix4, number][] = [];
-
-  // --- Poles along the quay edge, and the strings between them and the buildings -------------------------------
-  const poleZ = 0.0;
-  const poleTop = QUAY_Y + 4.75;
-  const poles = [-6.2, -0.4, 4.4].map((x) => new THREE.Vector3(x, poleTop, poleZ));
-  for (const p of poles) {
-    wood.add(new THREE.CylinderGeometry(0.06, 0.08, poleTop - QUAY_Y, 8), M(p.x, (poleTop + QUAY_Y) / 2, p.z), { uv: 1.2, color: 0x6a5240 });
-    wood.add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 8), M(p.x, poleTop + 0.02, p.z), { color: 0x3a2a1c });
-  }
-  const facadeY = 4.95;
-  const F1 = new THREE.Vector3(-2.2, facadeY, FACADE_Z + 0.03);
-  const F2 = new THREE.Vector3(3.3, facadeY, FACADE_Z + 0.03);
-  const H1 = new THREE.Vector3(-7.4, facadeY, HOTEL_Z + 0.03);
-  const E1 = new THREE.Vector3(6.03, facadeY, -7.2);
-  const plazaLampTop = new THREE.Vector3(8.6, SIDEWALK_Y + 3.75, -2.7);
-  const strings: [THREE.Vector3, THREE.Vector3, number][] = [
-    [H1, poles[0], 0.55],
-    [F1, poles[0], 0.6],
-    [F1, poles[1], 0.55],
-    [F2, poles[1], 0.6],
-    [F2, poles[2], 0.5],
-    [E1, plazaLampTop, 0.35],
-  ];
-
-  // Papel picado: flags hung along each string (one mesh; the paper sways in the vertex shader).
+/**
+ * Papel picado: cut-paper flags hung along strings between pairs of points (each with its sag), as one mesh whose
+ * paper sways in the vertex shader. The strings themselves go into `wire`.
+ */
+export function papelPicado(strings: [THREE.Vector3, THREE.Vector3, number][], shared: SharedUniforms, wire: Batch, r: () => number = rng(303)): THREE.Mesh {
   const P: number[] = [];
   const N: number[] = [];
   const UV: number[] = [];
@@ -246,6 +209,67 @@ export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUnifo
   papel.castShadow = true;
   papel.receiveShadow = true;
   papel.frustumCulled = false;
+  return papel;
+}
+
+/** A string of festoon bulbs from a to b: wire and sockets into `wire`, the bulbs (every fifth warmer) into `bulbs`. */
+export function festoon(a: THREE.Vector3, b: THREE.Vector3, sag: number, wire: Batch, bulbs: Batch, spacing = 0.32): void {
+  const pts = catenary(a, b, sag, 30);
+  wire.add(tubeAlong(pts, 0.006, 3));
+  const n = Math.floor(a.distanceTo(b) / spacing);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const p = a.clone().lerp(b, t);
+    p.y -= sag * 4 * t * (1 - t) + 0.06;
+    bulbs.add(new THREE.SphereGeometry(0.038, 8, 6), M(p.x, p.y, p.z), { color: i % 5 === 0 ? 0xff9a6a : 0xffffff });
+    wire.add(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 5), M(p.x, p.y + 0.045, p.z));
+  }
+}
+
+export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUniforms): Fiesta {
+  const group = new THREE.Group();
+  const pickables: THREE.Object3D[] = [];
+  const spots: Record<string, THREE.Vector3> = {};
+  const r = rng(303);
+  const wood = new Batch();
+  const wire = new Batch();
+  const bulbs = new Batch();
+  const cloth = new Batch();
+  const wax = new Batch();
+  const clay = new Batch();
+  const jars = new Batch();
+  const sugar = new Batch();
+  const flames = new Flames(shared);
+  const flowers = new Marigolds();
+  // Tiny papel picado on the altar's tiers (filled in while building the tiers).
+  const fringe: [THREE.BufferGeometry, THREE.Matrix4, number][] = [];
+
+  // --- Poles along the quay edge, and the strings between them and the buildings -------------------------------
+  const poleZ = 0.0;
+  const poleTop = QUAY_Y + 4.75;
+  const poles = [-6.2, -0.4, 4.4].map((x) => new THREE.Vector3(x, poleTop, poleZ));
+  for (const p of poles) {
+    wood.add(new THREE.CylinderGeometry(0.06, 0.08, poleTop - QUAY_Y, 8), M(p.x, (poleTop + QUAY_Y) / 2, p.z), { uv: 1.2, color: 0x6a5240 });
+    wood.add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 8), M(p.x, poleTop + 0.02, p.z), { color: 0x3a2a1c });
+  }
+  const facadeY = 4.95;
+  const F1 = new THREE.Vector3(-2.2, facadeY, FACADE_Z + 0.03);
+  const F2 = new THREE.Vector3(3.3, facadeY, FACADE_Z + 0.03);
+  const H1 = new THREE.Vector3(-7.4, facadeY, HOTEL_Z + 0.03);
+  const E1 = new THREE.Vector3(6.03, facadeY, -7.2);
+  const plazaLampTop = new THREE.Vector3(8.6, SIDEWALK_Y + 3.75, -2.7);
+  const strings: [THREE.Vector3, THREE.Vector3, number][] = [
+    [H1, poles[0], 0.55],
+    [F1, poles[0], 0.6],
+    [F1, poles[1], 0.55],
+    [F2, poles[1], 0.6],
+    [F2, poles[2], 0.5],
+    [E1, plazaLampTop, 0.35],
+  ];
+
+  // Papel picado: flags hung along each string (one mesh; the paper sways in the vertex shader).
+  const papel = papelPicado(strings, shared, wire, r);
+  const papelTex = (papel.material as THREE.MeshStandardMaterial).map as THREE.Texture;
   group.add(papel);
 
   // Festoon bulbs along the quay between the poles, and from the hotel to the first pole.
@@ -254,18 +278,7 @@ export function buildFiesta(mats: Materials, lights: Lights, shared: SharedUnifo
     [poles[1].clone().setY(poleTop - 0.25), poles[2].clone().setY(poleTop - 0.25), 0.45],
     [new THREE.Vector3(-9.6, 4.7, HOTEL_Z + 0.03), poles[0].clone().setY(poleTop - 0.25), 0.4],
   ];
-  for (const [a, b, sag] of festoons) {
-    const pts = catenary(a, b, sag, 30);
-    wire.add(tubeAlong(pts, 0.006, 3));
-    const n = Math.floor(a.distanceTo(b) / 0.32);
-    for (let i = 1; i < n; i++) {
-      const t = i / n;
-      const p = a.clone().lerp(b, t);
-      p.y -= sag * 4 * t * (1 - t) + 0.06;
-      bulbs.add(new THREE.SphereGeometry(0.038, 8, 6), M(p.x, p.y, p.z), { color: i % 5 === 0 ? 0xff9a6a : 0xffffff });
-      wire.add(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 5), M(p.x, p.y + 0.045, p.z));
-    }
-  }
+  for (const [a, b, sag] of festoons) festoon(a, b, sag, wire, bulbs);
 
   // --- The ofrenda in the plaza ------------------------------------------------------------------------------------
   const O = new THREE.Vector3(7.95, SIDEWALK_Y, -6.9);

@@ -1,0 +1,75 @@
+import * as THREE from 'three';
+import type { SceneBuild, SceneContext } from '../scene';
+import { buildAtmosphere } from '../world/atmosphere';
+import { buildBuildings } from '../world/buildings';
+import { buildFiesta } from '../world/fiesta';
+import { buildGround } from '../world/ground';
+import { buildHarbour } from '../world/harbour';
+import { buildLighthouse } from '../world/lighthouse';
+import { buildLights } from '../world/lights';
+import { buildPeople } from '../world/people';
+import { NIGHT_HARBOUR, buildEnvironment, buildSky } from '../world/sky';
+import { buildWater } from '../world/water';
+
+const NEON_FONT = '700 200px Caveat, "Brush Script MT", cursive';
+
+/** La Última Ola: the harbour at night, with the cantina, the lighthouse and the fog. */
+export async function build(ctx: SceneContext): Promise<SceneBuild> {
+  const { renderer, scene, camera, shared, mats, quality } = ctx;
+  await Promise.all([document.fonts.load(NEON_FONT).catch(() => null), document.fonts.load('600 60px "Cormorant Garamond"').catch(() => null)]);
+  scene.environment = buildEnvironment(renderer, NIGHT_HARBOUR);
+  scene.environmentIntensity = 0.55;
+  scene.add(buildSky(NIGHT_HARBOUR));
+
+  const pickables: THREE.Object3D[] = [];
+  const lights = buildLights(scene, { shadows: quality.ao ? 'high' : 'low', extras: quality.ao });
+  const fx = lights.fx;
+
+  const ground = buildGround(mats);
+  scene.add(ground.group);
+  pickables.push(...ground.pickables);
+
+  const water = buildWater(shared, fx);
+  scene.add(water.surface, water.sides);
+
+  const buildings = buildBuildings(mats, lights, NEON_FONT);
+  scene.add(buildings.group);
+  pickables.push(...buildings.pickables);
+
+  const harbour = buildHarbour(mats, lights, water);
+  scene.add(harbour.group);
+  pickables.push(...harbour.pickables);
+
+  const lighthouse = buildLighthouse(mats, lights, shared);
+  scene.add(lighthouse.group);
+  pickables.push(...lighthouse.pickables);
+
+  const fiesta = buildFiesta(mats, lights, shared);
+  scene.add(fiesta.group);
+  pickables.push(...fiesta.pickables);
+
+  const people = buildPeople(mats, buildings.spots, harbour.spots, water);
+  scene.add(people.group);
+  pickables.push(...people.pickables);
+
+  const atmosphere = buildAtmosphere(shared, fx, buildings.spots, fiesta.spots);
+  scene.add(atmosphere.group);
+
+  return {
+    parts: [
+      { update: (t) => lights.update(t) },
+      { update: () => lighthouse.aim(camera) },
+      { update: (t) => ground.update(t) },
+      buildings,
+      harbour,
+      lighthouse,
+      fiesta,
+      people,
+      atmosphere,
+    ],
+    pickables,
+    view: { target: new THREE.Vector3(0.6, 2.2, 0.2), azimuth: -0.58, polar: 1.0, distance: 50 },
+    reflectionY: 0,
+    hideInReflection: [water.surface, water.sides],
+  };
+}

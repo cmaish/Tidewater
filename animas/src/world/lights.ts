@@ -77,33 +77,107 @@ export function neonStutter(seed: number, rare = 0.985): (t: number) => number {
 }
 const fract = (x: number) => x - Math.floor(x);
 
-export function buildLights(scene: THREE.Scene, q: LightQuality): Lights {
+export interface RigOptions {
+  /** Direction toward the key light (moon or sun) and its colour as the effects see it. */
+  keyDir: THREE.Vector3;
+  keyFx: THREE.Vector3;
+  /** Sky fill as the effects see it (fog, smoke and water scatter it). */
+  ambientFx: THREE.Vector3;
+}
+
+export interface Rig extends Lights {
+  /** A point light registered with the effects; with shadows if asked. */
+  point(name: string, pos: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, fxScale: number, opts?: { shadow?: boolean; distance?: number; flicker?: (t: number) => number; mapSize?: number }): THREE.PointLight;
+}
+
+/**
+ * The bookkeeping every scene's lights share: up to ten of them are mirrored into the effects' uniforms (so fog,
+ * water and smoke glow round the lamps), flicker functions drive their intensities, and shadowed point and spot
+ * lights fixed in the scene refresh their maps in turn rather than all every frame.
+ */
+export function createRig(scene: THREE.Scene, o: RigOptions, key: THREE.DirectionalLight | null = null): Rig {
   const fx: FxLights = {
     uLightPos: { value: Array.from({ length: SLOTS }, () => new THREE.Vector3(0, -500, 0)) },
     uLightCol: { value: Array.from({ length: SLOTS }, () => new THREE.Vector3()) },
     uBeamPos: { value: new THREE.Vector3() },
     uBeamDir: { value: new THREE.Vector3(1, 0, 0) },
     uBeamCol: { value: new THREE.Vector3() },
-    uMoonDir: { value: MOON_DIR.clone() },
-    uMoonCol: { value: new THREE.Vector3(0.55, 0.66, 0.9) },
-    uAmbient: { value: new THREE.Vector3(0.05, 0.07, 0.11) },
+    uMoonDir: { value: o.keyDir.clone().normalize() },
+    uMoonCol: { value: o.keyFx.clone() },
+    uAmbient: { value: o.ambientFx.clone() },
   };
   const entries: Entry[] = [];
   const level: Record<string, number> = {};
-
   const add = (light: THREE.Light, fxScale: number, flicker?: (t: number) => number, offset?: THREE.Vector3) => {
     light.layers.enableAll();
-    const slot = fxScale > 0 && entries.filter((e) => e.slot >= 0).length < SLOTS ? entries.filter((e) => e.slot >= 0).length : -1;
+    const used = entries.filter((e) => e.slot >= 0).length;
+    const slot = fxScale > 0 && used < SLOTS ? used : -1;
     entries.push({ light, fx: fxScale, base: light.intensity, flicker, slot, offset });
   };
+  const point: Rig['point'] = (name, pos, color, intensity, fxScale, opts = {}) => {
+    const l = new THREE.PointLight(color, intensity, opts.distance ?? 0, 2);
+    l.position.copy(pos);
+    l.name = name;
+    if (opts.shadow) {
+      l.castShadow = true;
+      l.shadow.mapSize.set(opts.mapSize ?? 512, opts.mapSize ?? 512);
+      l.shadow.bias = -0.002;
+      l.shadow.normalBias = 0.02;
+      l.shadow.radius = 4;
+      l.shadow.camera.near = 0.15;
+      l.shadow.camera.far = 22;
+    }
+    scene.add(l);
+    add(l, fxScale, opts.flicker);
+    if (opts.flicker) level[name] = 1;
+    return l;
+  };
+
+  // Decided on the first frame, once every light is in: shadowed lights fixed in the scene take turns.
+  let staggered: THREE.LightShadow[] | null = null;
+  let frame = 0;
+  const tmp = new THREE.Vector3();
+  return {
+    fx,
+    moon: key as THREE.DirectionalLight,
+    add,
+    point,
+    level,
+    update(t: number) {
+      if (!staggered) {
+        staggered = scene.children
+          .filter((c) => (c as THREE.PointLight | THREE.SpotLight).shadow && c.castShadow && c !== key && !c.userData.liveShadow)
+          .map((c) => (c as THREE.PointLight | THREE.SpotLight).shadow);
+        for (const sh of staggered) sh.autoUpdate = false;
+      }
+      if (staggered.length) staggered[frame++ % staggered.length].needsUpdate = true;
+      for (const e of entries) {
+        const f = e.flicker ? e.flicker(t) : 1;
+        e.light.intensity = e.base * f;
+        if (e.light.name) level[e.light.name] = f;
+        if (e.slot >= 0) {
+          e.light.getWorldPosition(tmp);
+          if (e.offset) tmp.add(e.offset);
+          fx.uLightPos.value[e.slot].copy(tmp);
+          const c = e.light.color;
+          fx.uLightCol.value[e.slot].set(c.r, c.g, c.b).multiplyScalar(e.light.intensity * e.fx * 0.12);
+        }
+      }
+    },
+  };
+}
+
+export function buildLights(scene: THREE.Scene, q: LightQuality): Lights {
+  // Moonlight, from behind the town: it rims roofs and the lighthouse and throws long soft shadows seaward.
+  const moon = new THREE.DirectionalLight(0x9db4ec, 0.95);
+  const rig = createRig(scene, { keyDir: MOON_DIR, keyFx: new THREE.Vector3(0.55, 0.66, 0.9), ambientFx: new THREE.Vector3(0.05, 0.07, 0.11) }, moon);
+  const { add, point } = rig;
 
   // Sky: a dim blue fill from above, almost nothing from below.
   const hemi = new THREE.HemisphereLight(0x3a4a78, 0x0a0806, 0.35);
   scene.add(hemi);
   add(hemi, 0);
 
-  // Moonlight, from behind the town: it rims roofs and the lighthouse and throws long soft shadows seaward.
-  const moon = new THREE.DirectionalLight(0x9db4ec, 0.95);
   moon.position.copy(MOON_DIR).multiplyScalar(40);
   moon.target.position.set(0, 0, 0);
   moon.castShadow = true;
@@ -120,25 +194,6 @@ export function buildLights(scene: THREE.Scene, q: LightQuality): Lights {
   moon.shadow.radius = 3;
   scene.add(moon, moon.target);
   add(moon, 0);
-
-  const point = (name: string, pos: THREE.Vector3, color: number, intensity: number, fxScale: number, opts: { shadow?: boolean; distance?: number; flicker?: (t: number) => number } = {}) => {
-    const l = new THREE.PointLight(color, intensity, opts.distance ?? 0, 2);
-    l.position.copy(pos);
-    l.name = name;
-    if (opts.shadow) {
-      l.castShadow = true;
-      l.shadow.mapSize.set(512, 512);
-      l.shadow.bias = -0.002;
-      l.shadow.normalBias = 0.02;
-      l.shadow.radius = 4;
-      l.shadow.camera.near = 0.15;
-      l.shadow.camera.far = 22;
-    }
-    scene.add(l);
-    add(l, fxScale, opts.flicker);
-    if (opts.flicker) level[name] = 1;
-    return l;
-  };
 
   // Sodium-warm street lamps.
   point('quay', LAMP.quay, 0xffb066, 11, 1, { shadow: q.shadows === 'high' });
@@ -172,35 +227,5 @@ export function buildLights(scene: THREE.Scene, q: LightQuality): Lights {
   scene.add(room, room.target);
   add(room, 0);
 
-  // Shadows of the lamps and the room light change only as the townsfolk move: refresh them in turn, one every
-  // frame, so the six-sided cube maps of the point lights cost a third as much. The moon (and the lighthouse's
-  // sweeping spot, which manages its own) stay live.
-  const staggered = scene.children
-    .filter((o) => (o as THREE.PointLight | THREE.SpotLight).shadow && o.castShadow && o !== moon)
-    .map((o) => (o as THREE.PointLight | THREE.SpotLight).shadow);
-  for (const sh of staggered) sh.autoUpdate = false;
-  let frame = 0;
-
-  const tmp = new THREE.Vector3();
-  return {
-    fx,
-    moon,
-    add,
-    level,
-    update(t: number) {
-      if (staggered.length) staggered[frame++ % staggered.length].needsUpdate = true;
-      for (const e of entries) {
-        const f = e.flicker ? e.flicker(t) : 1;
-        e.light.intensity = e.base * f;
-        if (e.light.name) level[e.light.name] = f;
-        if (e.slot >= 0) {
-          e.light.getWorldPosition(tmp);
-          if (e.offset) tmp.add(e.offset);
-          fx.uLightPos.value[e.slot].copy(tmp);
-          const c = e.light.color;
-          fx.uLightCol.value[e.slot].set(c.r, c.g, c.b).multiplyScalar(e.light.intensity * e.fx * 0.12);
-        }
-      }
-    },
-  };
+  return rig;
 }

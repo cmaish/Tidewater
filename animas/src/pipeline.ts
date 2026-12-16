@@ -55,6 +55,12 @@ export interface LookParams {
   grain: number;
   aberration: number;
   dof: boolean;
+  /** Grade: tint pushed into the shadows and the highlights, how far, and the look's saturation. */
+  shadowTint: [number, number, number];
+  shadowAmount: number;
+  highlightTint: [number, number, number];
+  highlightAmount: number;
+  saturation: number;
 }
 
 export const defaultLook = (): LookParams => ({
@@ -67,6 +73,11 @@ export const defaultLook = (): LookParams => ({
   grain: 0.035,
   aberration: 0.0016,
   dof: true,
+  shadowTint: [0.86, 0.96, 1.12],
+  shadowAmount: 0.55,
+  highlightTint: [1.06, 1.0, 0.92],
+  highlightAmount: 0.4,
+  saturation: 1.18,
 });
 
 /** Quality knobs that cost GPU time. */
@@ -131,6 +142,8 @@ export class Pipeline {
   /** Debugging: show an intermediate buffer instead of the image ('' | 'refl'). */
   debug = '';
   reflectionY = 0;
+  /** Whether the scene has a mirror (water, a wet street): without one the reflection pass is skipped. */
+  reflect = true;
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -404,6 +417,11 @@ void main() {
         uVignette: { value: 0.3 },
         uGrain: { value: 0.03 },
         uAberration: { value: 0.0015 },
+        uShadowTint: { value: new THREE.Vector3(0.86, 0.96, 1.12) },
+        uHighTint: { value: new THREE.Vector3(1.06, 1.0, 0.92) },
+        uShadowAmt: { value: 0.55 },
+        uHighAmt: { value: 0.4 },
+        uSaturation: { value: 1.18 },
         uTime: S.uTime,
         uNearFar: S.uNearFar,
         uResolution: S.uResolution,
@@ -411,6 +429,8 @@ void main() {
       /* glsl */ `
 uniform sampler2D tSharp, tDepth, tDof, tBloom;
 uniform float uFocus, uK, uMaxFull, uDofOn, uBloom, uExposure, uVignette, uGrain, uAberration, uTime;
+uniform vec3 uShadowTint, uHighTint;
+uniform float uShadowAmt, uHighAmt, uSaturation;
 uniform vec2 uNearFar, uResolution;
 varying vec2 vUv;
 ${DEPTH_GLSL}
@@ -436,7 +456,7 @@ vec3 agx(vec3 v) {
   // Look: a touch more contrast and saturation than the neutral base.
   float luma = dot(v, vec3(0.2126, 0.7152, 0.0722));
   v = pow(max(v, vec3(0.0)), vec3(1.12));
-  v = luma + 1.18 * (v - luma);
+  v = luma + uSaturation * (v - luma);
   return clamp(mi * v, 0.0, 1.0);
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -462,10 +482,10 @@ void main() {
   c += texture2D(tBloom, uv).rgb * uBloom;
   c *= uExposure;
   c = agx(c);
-  // Grade: cool the shadows, warm the highlights a little (night film).
+  // Grade: tint the shadows and the highlights (for the night: cool shadows, warm highlights, like film).
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(c, c * vec3(0.86, 0.96, 1.12), (1.0 - smoothstep(0.0, 0.45, l)) * 0.55);
-  c = mix(c, c * vec3(1.06, 1.0, 0.92), smoothstep(0.45, 1.0, l) * 0.4);
+  c = mix(c, c * uShadowTint, (1.0 - smoothstep(0.0, 0.45, l)) * uShadowAmt);
+  c = mix(c, c * uHighTint, smoothstep(0.45, 1.0, l) * uHighAmt);
   // Vignette, shaped like a lens's natural falloff.
   vec2 vq = q * vec2(uResolution.x / uResolution.y, 1.0);
   float v = 1.0 - dot(vq, vq) * 1.15;
@@ -588,15 +608,17 @@ void main() {
     count();
 
     // 2. Mirrored view for the water.
-    this.updateReflectionCamera(camera);
-    for (const o of this.hideInReflection) o.visible = false;
-    S.uInReflection.value = 1;
-    r.setRenderTarget(this.reflRT);
-    r.clear();
-    r.render(scene, this.reflCam);
-    count();
-    S.uInReflection.value = 0;
-    for (const o of this.hideInReflection) o.visible = true;
+    if (this.reflect) {
+      this.updateReflectionCamera(camera);
+      for (const o of this.hideInReflection) o.visible = false;
+      S.uInReflection.value = 1;
+      r.setRenderTarget(this.reflRT);
+      r.clear();
+      r.render(scene, this.reflCam);
+      count();
+      S.uInReflection.value = 0;
+      for (const o of this.hideInReflection) o.visible = true;
+    }
 
     // 3. Ambient occlusion.
     const hw = this.aoRT[0].width;
@@ -689,6 +711,11 @@ void main() {
     f.uVignette.value = L.vignette;
     f.uGrain.value = L.grain;
     f.uAberration.value = L.aberration;
+    f.uShadowTint.value.set(...L.shadowTint);
+    f.uHighTint.value.set(...L.highlightTint);
+    f.uShadowAmt.value = L.shadowAmount;
+    f.uHighAmt.value = L.highlightAmount;
+    f.uSaturation.value = L.saturation;
     if (this.debug === 'refl') {
       f.tSharp.value = f.tDof.value = this.reflRT.texture;
       f.uDofOn.value = f.uK.value = f.uBloom.value = 0;

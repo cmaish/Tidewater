@@ -14,7 +14,7 @@ import type { Water } from './water';
 const BONE = 0xe6dcc4;
 const SOCKET = 0x1a1210;
 
-enum B {
+export enum B {
   root,
   hips,
   spine,
@@ -47,7 +47,7 @@ const RIG: [B, number, number, number][] = [
   [B.thighR, 0, -0.43, 0],
 ];
 
-interface Style {
+export interface Style {
   jacket: number;
   trousers: number;
   shirt?: number;
@@ -100,7 +100,7 @@ export interface Figure {
   rest(): void;
 }
 
-function makeFigure(style: Style, mat: THREE.Material): Figure {
+export function makeFigure(style: Style, mat: THREE.Material): Figure {
   const f = new FigureBuilder();
   const cap = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
   const sph = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
@@ -281,7 +281,7 @@ export interface People {
   update(t: number, dt: number): void;
 }
 
-const sitThighs = (b: THREE.Bone[], knee = Math.PI / 2) => {
+export const sitThighs = (b: THREE.Bone[], knee = Math.PI / 2) => {
   b[B.thighL].rotation.x = -Math.PI / 2;
   b[B.thighR].rotation.x = -Math.PI / 2;
   b[B.shinL].rotation.x = knee;
