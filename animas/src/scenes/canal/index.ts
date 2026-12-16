@@ -274,9 +274,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       { update: (t) => halos.update(t) },
     ],
     pickables,
-    view: { target: new THREE.Vector3(-0.2, 0.9, 0.4), azimuth: 1.3, polar: 1.06, distance: 41 },
+    view: { target: new THREE.Vector3(-0.6, 1.1, 0.2), azimuth: 1.22, polar: 1.13, distance: 42 },
     look: {
-      exposure: 1.35,
+      exposure: 1.55,
       aperture: 0.058,
       bloom: 0.07,
       vignette: 0.36,

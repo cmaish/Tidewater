@@ -304,7 +304,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     pickables,
     view: { target: new THREE.Vector3(0.0, 2.8, 0.2), azimuth: -0.36, polar: 1.1, distance: 47 },
     look: {
-      exposure: 1.5,
+      exposure: 1.62,
       aperture: 0.065,
       bloom: 0.06,
       vignette: 0.36,
