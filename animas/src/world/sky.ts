@@ -180,5 +180,12 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer, p: SkyParams = N
       (m.material as THREE.Material).dispose();
     }
   });
+  // The PMREM is a cube render target (36 framebuffers): free all of it when its texture is disposed, not just the
+  // texture, or every scene switch leaves the rest behind on the GPU.
+  const free = () => {
+    rt.texture.removeEventListener('dispose', free);
+    rt.dispose();
+  };
+  rt.texture.addEventListener('dispose', free);
   return rt.texture;
 }

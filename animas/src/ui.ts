@@ -24,6 +24,8 @@ export interface UI {
   /** A scene is ready: name it and lift the veil. */
   show(info: SceneInfo): void;
   fail(e: unknown): void;
+  /** A problem that doesn't stop the scene (a shader this GPU rejects, an error in an animation): tell the viewer. */
+  note(text: string): void;
 }
 
 export function buildUI(d: Diorama, ui: HTMLDivElement): UI {
@@ -211,6 +213,21 @@ export function buildUI(d: Diorama, ui: HTMLDivElement): UI {
     },
     fail(e) {
       veilText.textContent = `This scene could not be built: ${e instanceof Error ? e.message : String(e)}`;
+    },
+    note(text) {
+      let el = ui.querySelector<HTMLDivElement>('.note');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'note';
+        el.setAttribute('role', 'status');
+        el.title = 'Dismiss';
+        el.addEventListener('click', () => el!.remove());
+        ui.appendChild(el);
+      }
+      if (el.childElementCount >= 3) return;
+      const line = document.createElement('p');
+      line.textContent = text.length > 300 ? text.slice(0, 300) + '…' : text;
+      el.appendChild(line);
     },
   };
 }

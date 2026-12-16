@@ -47,6 +47,10 @@ export class Diorama {
   /** Textures shared by every scene (the painted surfaces): never disposed. */
   private keep = new Set<THREE.Texture>();
   private loading: Promise<void> = Promise.resolve();
+  /** How many times the GPU context has been lost. */
+  private lost = 0;
+  /** Problems already shown for this scene. */
+  private reported = new Set<string>();
 
   static async start(canvas: HTMLCanvasElement, ui: HTMLDivElement): Promise<Diorama> {
     const d = new Diorama(canvas);
@@ -74,6 +78,12 @@ export class Diorama {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    // A shader this GPU won't compile leaves its objects invisible: say so (once per scene) rather than fail silently.
+    this.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      const log = (gl.getProgramInfoLog(program) || gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || '').trim();
+      console.error('Shader error', log);
+      this.report(`A shader would not compile on this device: ${log.split('\n')[0] || 'no details'}`);
+    };
     this.pipeline = new Pipeline(this.renderer, pickQuality());
     this.controls = new OrbitControls(this.camera, canvas);
     const c = this.controls;
@@ -93,6 +103,26 @@ export class Diorama {
     });
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
+    // If the browser takes the GPU away (memory pressure, a driver reset, a backgrounded tab), say so instead of
+    // leaving a black frame, and rebuild the scene when it comes back: lighter, if it has happened before.
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost++;
+      console.warn('WebGL context lost');
+      this.ui?.veil('the lights went out · relighting…');
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (this.lost > 1) {
+        const q = this.pipeline.quality;
+        q.scale = Math.max(0.75, q.scale * 0.75);
+        q.ao = false;
+        q.reflScale = Math.min(q.reflScale, 0.35);
+      }
+      this.resize();
+      const id = this.current?.id ?? Diorama.sceneFromHash();
+      this.current = null;
+      void this.open(id);
+    });
     this.resize();
   }
 
@@ -158,8 +188,15 @@ export class Diorama {
     this.focusDist = v.distance;
     this.idleSince = this.time;
     if (location.hash.replace(/^#/, '') !== info.id) history.replaceState(null, '', `#${info.id}`);
-    // Compile everything up front so the first frames don't stutter.
-    this.renderer.compile(this.scene, this.camera);
+    // Compile everything up front, in the background where the GPU allows it, so the first frames don't stutter
+    // and a slow driver doesn't freeze the page (or trip the browser's GPU watchdog) while the veil is up.
+    this.reported.clear();
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile'))
+      await this.renderer.compileAsync(this.scene, this.camera).catch((e) => {
+        console.error(e);
+        this.renderer.compile(this.scene, this.camera);
+      });
+    else this.renderer.compile(this.scene, this.camera);
     this.ui?.show(info);
   }
 
@@ -184,11 +221,18 @@ export class Diorama {
       if (l.isLight && l.shadow?.map) l.shadow.dispose();
       const sk = o as THREE.SkinnedMesh;
       if (sk.isSkinnedMesh) sk.skeleton.dispose();
+      // Instanced meshes own their per-instance buffers, which only their own dispose() frees.
+      const im = o as THREE.InstancedMesh;
+      if (im.isInstancedMesh) im.dispose();
     });
     for (const mat of materials) {
       for (const v of Object.values(mat)) if ((v as THREE.Texture)?.isTexture) textures.add(v as THREE.Texture);
       const u = (mat as THREE.ShaderMaterial).uniforms;
-      if (u) for (const k of Object.keys(u)) if ((u[k]?.value as THREE.Texture)?.isTexture) textures.add(u[k].value as THREE.Texture);
+      if (u)
+        for (const k of Object.keys(u)) {
+          const v = u[k]?.value as unknown;
+          for (const t of Array.isArray(v) ? v : [v]) if ((t as THREE.Texture)?.isTexture) textures.add(t as THREE.Texture);
+        }
       mat.dispose();
     }
     if (this.scene.environment) textures.add(this.scene.environment);
@@ -227,7 +271,23 @@ export class Diorama {
     return true;
   }
 
+  /** Tell the viewer about a problem once per scene (and log it). */
+  report(text: string): void {
+    if (this.reported.has(text)) return;
+    this.reported.add(text);
+    this.ui?.note(text);
+  }
+
   frame(): void {
+    try {
+      this.step();
+    } catch (e) {
+      console.error(e);
+      this.report(`Something went wrong drawing this scene: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  private step(): void {
     const now = performance.now();
     let dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -241,7 +301,16 @@ export class Diorama {
     if (this.idleSince === -1) this.controls.autoRotate = false;
     this.controls.update(dt);
     this.pipeline.shared.uTime.value = t;
-    for (const p of this.parts) p.update(t, dt);
+    // One broken animation shouldn't stop the whole model drawing: drop it and carry on.
+    for (let i = 0; i < this.parts.length; i++) {
+      try {
+        this.parts[i].update(t, dt);
+      } catch (e) {
+        console.error(e);
+        this.report(`An animation in this scene failed and was stopped: ${e instanceof Error ? e.message : String(e)}`);
+        this.parts.splice(i--, 1);
+      }
+    }
     // Focus: the tapped point (projected on the view axis), or the orbit target. Eased like a lens ring.
     const fwd = new THREE.Vector3();
     this.camera.getWorldDirection(fwd);

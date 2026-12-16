@@ -282,3 +282,37 @@ body {
     animation: none;
   }
 }
+
+/* Problems worth knowing about (a shader this GPU rejects, a lost GPU): small, dismissible, above the tools. */
+.note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(40, 12, 18, 0.82);
+  border: 1px solid rgba(255, 140, 150, 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 14px;
+  line-height: 1.35;
+  color: #f4dcd8;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 5;
+}
+.note p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.note p + p {
+  margin-top: 6px;
+}
+@media (max-width: 600px) {
+  .note {
+    bottom: calc(132px + env(safe-area-inset-bottom));
+  }
+}

@@ -3,6 +3,17 @@ import * as THREE from 'three';
 /** Layer for things drawn after the opaque scene (water, fog, beams, flames, glass), which can sample it. */
 export const LAYER_FX = 1;
 
+/**
+ * Replace invalid colour (NaN, infinity, negative) with black. Some GPUs turn undefined maths in a scene shader
+ * (pow of a negative, normalize of zero, reversed smoothstep edges) into NaN, and one such pixel would otherwise
+ * spread through the bloom chain and black out the whole frame.
+ */
+const CLEAN_GLSL = /* glsl */ `
+vec3 clean(vec3 c) {
+  if (any(isnan(c)) || any(isinf(c)) || !(c.r + c.g + c.b < 1.0e9)) return vec3(0.0);
+  return clamp(c, 0.0, 6.0e4);
+}`;
+
 const FULLSCREEN_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -309,12 +320,13 @@ float coc(vec2 uv) {
   float z = viewDist(texture2D(tDepth, uv).r, uNearFar.x, uNearFar.y);
   return clamp(uK * (z - uFocus) / z, -uMax, uMax);
 }
+${CLEAN_GLSL}
 void main() {
   vec2 o = uTexel * 0.5;
-  vec3 c0 = texture2D(tColor, vUv + vec2(-o.x, -o.y)).rgb;
-  vec3 c1 = texture2D(tColor, vUv + vec2(o.x, -o.y)).rgb;
-  vec3 c2 = texture2D(tColor, vUv + vec2(-o.x, o.y)).rgb;
-  vec3 c3 = texture2D(tColor, vUv + vec2(o.x, o.y)).rgb;
+  vec3 c0 = clean(texture2D(tColor, vUv + vec2(-o.x, -o.y)).rgb);
+  vec3 c1 = clean(texture2D(tColor, vUv + vec2(o.x, -o.y)).rgb);
+  vec3 c2 = clean(texture2D(tColor, vUv + vec2(-o.x, o.y)).rgb);
+  vec3 c3 = clean(texture2D(tColor, vUv + vec2(o.x, o.y)).rgb);
   // Karis weights tame single-pixel sparkles, which would otherwise pop as big bokeh discs.
   float w0 = 1.0 / (1.0 + dot(c0, vec3(0.25)));
   float w1 = 1.0 / (1.0 + dot(c1, vec3(0.25)));
@@ -465,8 +477,9 @@ vec3 agx(vec3 v) {
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
+${CLEAN_GLSL}
 vec3 sampleScene(vec2 uv, float t) {
-  return mix(texture2D(tSharp, uv).rgb, texture2D(tDof, uv).rgb, t);
+  return mix(clean(texture2D(tSharp, uv).rgb), clean(texture2D(tDof, uv).rgb), t);
 }
 
 void main() {
@@ -474,7 +487,7 @@ void main() {
   float z = viewDist(texture2D(tDepth, uv).r, uNearFar.x, uNearFar.y);
   float coc = abs(clamp(uK * (z - uFocus) / z, -uMaxFull, uMaxFull));
   vec4 dof = texture2D(tDof, uv);
-  float blur = max(coc, dof.a * 2.0) * uDofOn;
+  float blur = (dof.a == dof.a ? max(coc, dof.a * 2.0) : coc) * uDofOn;
   float t = smoothstep(0.8, 2.6, blur);
   // Lateral chromatic aberration grows toward the corners, as with a real lens.
   vec2 q = uv - 0.5;
@@ -483,7 +496,7 @@ void main() {
   c.r = sampleScene(uv - ca, t).r;
   c.g = sampleScene(uv, t).g;
   c.b = sampleScene(uv + ca, t).b;
-  c += texture2D(tBloom, uv).rgb * uBloom;
+  c += clean(texture2D(tBloom, uv).rgb) * uBloom;
   c *= uExposure;
   c = agx(c);
   // Grade: tint the shadows and the highlights (for the night: cool shadows, warm highlights, like film).
