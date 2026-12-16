@@ -17,7 +17,7 @@ export const CHOP = new THREE.Vector3(-1.0, 0, 5.55);
 // Agave hearts (piñas): ovoids clad in the stubs of their cut leaves; halves show the pale fibrous core.
 
 function pinaGeometry(half: boolean): THREE.BufferGeometry {
-  const g = half ? new THREE.SphereGeometry(1, 14, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2) : new THREE.SphereGeometry(1, 14, 9);
+  const g = half ? new THREE.SphereGeometry(1, 18, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2) : new THREE.SphereGeometry(1, 18, 11);
   const pos = g.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
@@ -27,22 +27,25 @@ function pinaGeometry(half: boolean): THREE.BufferGeometry {
     const th = Math.atan2(z, x);
     const ph = Math.acos(Math.max(-1, Math.min(1, y)));
     // leaf-base scales: a diamond lattice, each stub a little proud
-    const lat = Math.sin(th * 7 + ph * 5) * Math.sin(th * 7 - ph * 5);
-    const bump = 1 + Math.max(0, lat) * 0.06;
-    y *= half ? 0.8 : 0.84;
-    pos.setXYZ(i, x * bump, y * bump, z * bump);
+    const lat = Math.sin(th * 4.5 + ph * 3.5) * Math.sin(th * 4.5 - ph * 3.5);
+    const bump = 1 + Math.max(0, lat) * 0.15 - Math.max(0, -lat) * 0.04;
+    // a little egg-shaped, narrowing to the crown where the leaves were cut away
+    const taper = 1 - 0.16 * Math.max(0, y) * Math.max(0, y);
+    y *= half ? 0.8 : 0.86;
+    pos.setXYZ(i, x * bump * taper, y * bump, z * bump * taper);
     const k = 0.5 + 0.5 * lat;
-    // pale cream stubs with green-grey edges, browner toward the base
+    // cream leaf-stubs with blue-green edges, browner toward the base
     const base = Math.max(0, -y);
-    col[i * 3] = 0.6 + k * 0.38 - base * 0.2;
-    col[i * 3 + 1] = 0.6 + k * 0.36 - base * 0.24;
-    col[i * 3 + 2] = 0.44 + k * 0.3 - base * 0.22;
+    const kk = k * k;
+    col[i * 3] = 0.3 + kk * 0.68 - base * 0.12;
+    col[i * 3 + 1] = 0.4 + kk * 0.52 - base * 0.2;
+    col[i * 3 + 2] = 0.32 + kk * 0.3 - base * 0.18;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
   if (!half) return g.toNonIndexed();
   // the cut face: concentric fibrous rings, creamy yellow
-  const face = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
+  const face = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
   const fp = face.attributes.position as THREE.BufferAttribute;
   const fc = new Float32Array(fp.count * 3);
   for (let i = 0; i < fp.count; i++) {
@@ -108,8 +111,9 @@ export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
       const n = noise2(p.x * 3, p.z * 3, 7);
       const ash = smoothStep(0.55, 0.8, n);
       const straw = smoothStep(0.6, 0.85, noise2(p.x * 2.2 + 5, p.z * 2.2, 9)) * (1 - j / RINGS);
-      const c = new THREE.Color(0.24, 0.15, 0.11).lerp(new THREE.Color(0.38, 0.35, 0.33), ash * 0.8).lerp(new THREE.Color(0.55, 0.45, 0.3), straw * 0.6);
-      if (j > RINGS - 3) c.lerp(new THREE.Color(0.32, 0.2, 0.15), 0.5);
+      // packed red earth gone dark with the heat, grey ash round the cracks, old fibre poking through
+      const c = new THREE.Color(0.25, 0.115, 0.07).lerp(new THREE.Color(0.15, 0.13, 0.12), ash * 0.7).lerp(new THREE.Color(0.44, 0.3, 0.15), straw * 0.5);
+      if (j > RINGS - 3) c.lerp(new THREE.Color(0.32, 0.15, 0.085), 0.5);
       mcol.push(c.r, c.g, c.b);
     }
   }
@@ -166,7 +170,7 @@ export function buildYard(kit: Kit, mats: Materials, rig: Rig): Yard {
   const Hh: THREE.Matrix4[] = [];
   const Hc: THREE.Color[] = [];
   const Hp = SITE.heap;
-  const raw = () => new THREE.Color().setHSL(0.14 + r() * 0.04, 0.32 + r() * 0.14, 0.48 + r() * 0.08);
+  const raw = () => new THREE.Color().setHSL(0.11 + r() * 0.04, 0.22 + r() * 0.14, 0.62 + r() * 0.12);
   const cooked = () => new THREE.Color().setHSL(0.06 + r() * 0.03, 0.6, 0.12 + r() * 0.06);
   const layers: [number, number, number][] = [
     [0, 1.25, 13],

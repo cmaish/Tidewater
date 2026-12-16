@@ -173,7 +173,8 @@ function columnGeometry(rad: number, height: number, lean: THREE.Vector2, seed: 
     } else {
       const k = (j - RINGS) / 3;
       t = height - rad * 0.8 + Math.sin((k * Math.PI) / 2) * rad * 0.8;
-      rr = rad * 0.94 * Math.cos((k * Math.PI) / 2) + 0.004;
+      // a blunt, rounded crown (no needle-fine tip to flicker against the sky)
+      rr = rad * 0.94 * Math.pow(Math.cos((k * Math.PI) / 2), 0.55) + 0.004;
     }
     const u = t / height;
     const cx = lean.x * u * u;

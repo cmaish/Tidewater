@@ -10,10 +10,10 @@ import { FLOOR, SITE } from './terrain';
  */
 
 const FY = FLOOR;
-export const EAVE = FY + 2.55;
-export const RIDGE = FY + 4.75;
+export const EAVE = FY + 3.0;
+export const RIDGE = FY + 5.25;
 const S = SITE.shed;
-const R = { cx: S.cx, cz: S.cz, ax0: 5.3, az0: 2.85, axR: 3.0, azR: 0.1, p: 3.2 };
+const R = { cx: S.cx, cz: S.cz, ax0: 5.15, az0: 2.7, axR: 3.0, azR: 0.1, p: 3.2 };
 const POSTS_X = [-3.0, 0.0, 3.0, 6.0];
 const POSTS_Z = [-7.6, -3.6];
 const BEAM_Y = EAVE + 0.6;
@@ -35,7 +35,7 @@ export const VATS = [
 export const TABLE = new THREE.Vector3(0.95, FY, -4.25);
 export const BENCH = new THREE.Vector3(-1.45, 0, -2.35);
 export const SHELF = new THREE.Vector3(-2.7, FY + 1.32, -7.44);
-export const LANTERN = new THREE.Vector3(3.0, EAVE - 0.05, -5.25);
+export const LANTERN = new THREE.Vector3(3.0, EAVE - 0.45, -5.25);
 
 const sp = (a: number) => Math.sign(a) * Math.pow(Math.abs(a), 2 / R.p);
 
@@ -125,10 +125,17 @@ export function buildDistillery(kit: Kit, rig: Rig, flames: Flames): Distillery 
     const s1 = Math.min(1.0, s0 + ds * 1.8);
     const top = roofLoop(s1, 0.01 + k * 0.004, 120);
     const bot = roofLoop(s0, 0.1, 120);
-    const ragged = roofLoop(s0 - 0.03, 0.13, 120);
-    bot.forEach((p, i) => p.lerp(ragged[i], noise2(i * 0.31, k * 3.7, 17)));
-    const g = band(top, bot, 1.15, r() * 10);
-    thatch.add(g, null, { color: new THREE.Color().setHSL(0.1, 0.16, 0.72 + r() * 0.12) });
+    const ragged = roofLoop(s0 - 0.075, 0.15, 120);
+    bot.forEach((p, i) => p.lerp(ragged[i], Math.pow(noise2(i * 0.47, k * 3.7, 17), 1.6) * 1.15));
+    // laid in bundles: each run along the course a little older or newer than its neighbours
+    let i0 = 0;
+    while (i0 < 120) {
+      const i1 = Math.min(120, i0 + 9 + Math.floor(r() * 18));
+      const g = band(top.slice(i0, i1 + 1), bot.slice(i0, i1 + 1), 1.15, r() * 10);
+      const age = r();
+      thatch.add(g, null, { color: new THREE.Color().setHSL(0.085 + age * 0.04, 0.12 + age * 0.1, 0.64 + r() * 0.2 - age * 0.06) });
+      i0 = i1;
+    }
   }
   // the ridge: a thick rolled bundle, bound at intervals
   const ridgeLen = R.axR * 2 + 0.6;

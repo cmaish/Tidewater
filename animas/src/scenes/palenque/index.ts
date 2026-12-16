@@ -19,9 +19,9 @@ const SUN = new THREE.Vector3(-0.98, 0.172, 0.12).normalize();
 
 const SKY: SkyParams = {
   keyDir: SUN,
-  zenith: [0.05, 0.07, 0.19],
-  mid: [0.2, 0.17, 0.3],
-  horizon: [0.85, 0.42, 0.22],
+  zenith: [0.07, 0.08, 0.22],
+  mid: [0.32, 0.2, 0.34],
+  horizon: [1.15, 0.5, 0.2],
   below: [0.13, 0.085, 0.1],
   disc: [70, 30, 8],
   discRadius: 0.022,
@@ -47,7 +47,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
 
   // --- Light: the low orange sun (the only shadowed key), the lavender sky, the warm bounce off the red earth,
   // and a faint cool afterglow from the east.
-  const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.56, 0.3), 8.0);
+  const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.58, 0.3), 9.5);
   const target = new THREE.Vector3(0.5, 1.6, 0);
   sun.position.copy(target).addScaledVector(SUN, 45);
   sun.target.position.copy(target);
@@ -67,7 +67,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   sun.shadow.radius = 2;
   scene.add(sun, sun.target);
   const rig = createRig(scene, { keyDir: SUN, keyFx: new THREE.Vector3(1.5, 0.78, 0.36), ambientFx: new THREE.Vector3(0.075, 0.062, 0.1) }, sun);
-  scene.add(new THREE.HemisphereLight(0x7c84c8, 0x8a5038, 0.62));
+  scene.add(new THREE.HemisphereLight(0x7c84c8, 0x8a5038, 0.55));
   const east = new THREE.DirectionalLight(0x9aa2e0, 0.28);
   east.position.set(30, 14, 8);
   scene.add(east);
@@ -109,6 +109,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
 
   const animalMat = mats.plain(0xffffff, 0.82);
   const donkey = makeDonkey(animalMat);
+  donkey.root.scale.setScalar(1.08);
   scene.add(donkey.root);
   pickables.push(donkey.root);
   const dog = makeDog(animalMat);
@@ -151,7 +152,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   yard.vents.forEach((v, i) =>
     smoke.add(
       i === 0
-        ? { at: v, rate: 2.2, size: 0.34, life: 10, alpha: 0.55, color: [0.95, 0.92, 0.92], rise: 0.36, grow: 3.6 }
+        ? { at: v, rate: 2.8, size: 0.42, life: 13, alpha: 0.55, color: [0.95, 0.92, 0.92], rise: 0.38, grow: 3.8 }
         : { at: v, rate: 0.5, size: 0.16, life: 6, alpha: 0.32, color: [0.9, 0.88, 0.9], rise: 0.22, grow: 3.8 },
     ),
   );
@@ -212,7 +213,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       halos,
     ],
     pickables,
-    view: { target: new THREE.Vector3(0.9, 1.9, -0.3), azimuth: 0.5, polar: 1.0, distance: 44, maxPolar: 1.42 },
+    view: { target: new THREE.Vector3(1.4, 1.9, 0.6), azimuth: 0.62, polar: 1.02, distance: 44, maxPolar: 1.42 },
     look: {
       exposure: 0.88,
       bloom: 0.075,

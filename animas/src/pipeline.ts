@@ -214,7 +214,10 @@ void main() {
   vec3 b = P - viewPos(vUv - vec2(0.0, uTexel.y));
   vec3 dx = abs(r.z) < abs(l.z) ? r : l;
   vec3 dy = abs(t.z) < abs(b.z) ? t : b;
-  vec3 N = normalize(cross(dx, dy));
+  vec3 cn = cross(dx, dy);
+  float cl = dot(cn, cn);
+  if (!(cl > 1e-12) || cl > 1e12) { gl_FragColor = vec4(1.0); return; }
+  vec3 N = cn * inversesqrt(cl);
   vec2 rad = uProjScale * uRadius / max(0.1, -P.z);
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float occ = 0.0;
@@ -231,6 +234,7 @@ void main() {
     occ += max(0.0, dot(v, N) - 0.01 * -P.z * 0.02) / (vv + 0.003) * range;
   }
   float ao = clamp(1.0 - occ * (uRadius * 0.9 / float(TAPS)), 0.0, 1.0);
+  if (!(ao >= 0.0 && ao <= 1.0)) ao = 1.0;
   gl_FragColor = vec4(ao, 0.0, 0.0, 1.0);
 }`,
     );

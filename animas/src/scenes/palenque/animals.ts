@@ -36,8 +36,8 @@ export interface Donkey {
 
 export function makeDonkey(mat: Mat): Donkey {
   const root = new THREE.Group();
-  const coat = 0x7a6e64;
-  const pale = 0xd8d0c2;
+  const coat = 0x6a5c50;
+  const pale = 0xd0c6b6;
   const dark = 0x2a2420;
   const body = new THREE.Group();
   root.add(body);

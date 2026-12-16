@@ -53,7 +53,7 @@ export function thatchTexture(): THREE.CanvasTexture {
   const id = g.getImageData(0, 0, W, H);
   const d = id.data;
   const cut: number[] = [];
-  for (let x = 0; x < W; x++) cut.push(H * 0.72 + Math.pow(r(), 2.2) * H * 0.26 + Math.sin(x * 0.37) * 6);
+  for (let x = 0; x < W; x++) cut.push(H * 0.56 + Math.pow(r(), 1.4) * H * 0.42 + Math.sin(x * 0.37) * 8 + Math.sin(x * 0.051) * 18);
   // smooth the cut a little so strands are a few pixels wide
   for (let x = 1; x < W - 1; x++) cut[x] = cut[x] * 0.5 + (cut[x - 1] + cut[x + 1]) * 0.25;
   for (let y = 0; y < H; y++)
@@ -62,10 +62,10 @@ export function thatchTexture(): THREE.CanvasTexture {
       if (y > cut[x]) d[i + 3] = 0;
       else {
         // ends of the strands darker and frayed
-        const k = Math.max(0, 1 - (cut[x] - y) / 40);
-        d[i] *= 1 - k * 0.35;
-        d[i + 1] *= 1 - k * 0.35;
-        d[i + 2] *= 1 - k * 0.35;
+        const k = Math.max(0, 1 - (cut[x] - y) / 70);
+        d[i] *= 1 - k * 0.3;
+        d[i + 1] *= 1 - k * 0.33;
+        d[i + 2] *= 1 - k * 0.38;
         d[i + 3] = 255;
       }
     }

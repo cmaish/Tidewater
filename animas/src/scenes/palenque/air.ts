@@ -172,7 +172,7 @@ export function buildAir(shared: SharedUniforms, fx: FxLights, shade: ShedShade)
   });
 
   // Smoke: one pool of puffs for the pit, the fireboxes and the thatch, drifting east on the evening breeze.
-  const smoke = new Smoke(shared, fx, 170, new THREE.Vector3(0.2, 0.02, -0.05));
+  const smoke = new Smoke(shared, fx, 210, new THREE.Vector3(0.3, 0.02, -0.06));
   (smoke.mesh.material as THREE.Material).dispose();
   smoke.mesh.material = sunSmokeMaterial(shared, fx, shade);
   group.add(smoke.mesh);
