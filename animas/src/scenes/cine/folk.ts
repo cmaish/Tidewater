@@ -22,6 +22,7 @@ const _p = new THREE.Vector3();
 const _e = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const Y_UP = new THREE.Vector3(0, 1, 0);
 
 /** The (x, 0, z) turn that swings a bone's rest direction (straight down) onto `dir`, given in its parent's space. */
 function swing(bone: THREE.Object3D, dir: THREE.Vector3) {
@@ -409,20 +410,38 @@ export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; stree
   // --- In the telephone box: someone talking, handset to the skull, the other hand on the shelf. ---
   const caller = tf.figure({ jacket: 0x5a4a32, trousers: 0x2a241c, shirt: 0xe0d8c4, tie: 0x6a1a14, hat: 'fedora', hatColor: 0x4a3c2a, band: 0x1a1410, scale: 0.97 }, street.caller.x, street.caller.y, street.caller.z, Math.PI);
   const handset = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.15, 3, 8), new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.3 }));
-  handset.position.set(0.0, -0.06, 0.03);
-  handset.rotation.set(0, 0, 0.2);
-  tf.attach(caller.bones[B.handR] ?? caller.bones[B.foreR], handset);
+  tf.group.add(handset);
+  caller.hold?.('R', 1);
+  // Head-space points: the earpiece against the right temple, the mouthpiece by the jaw; the fist round the middle.
+  const EAR = new THREE.Vector3(-0.122, 0.15, -0.01);
+  const MOUTH = new THREE.Vector3(-0.062, 0.062, 0.105);
+  const GRIP = EAR.clone().add(MOUTH).multiplyScalar(0.5).add(new THREE.Vector3(-0.03, 0, 0.0));
+  const AIM = GRIP.clone().add(new THREE.Vector3(0.02, 0.09, -0.06));
+  const cw = { grip: new THREE.Vector3(), aim: new THREE.Vector3(), ear: new THREE.Vector3(), mouth: new THREE.Vector3(), wrist: new THREE.Vector3() };
+  const POLE_R = new THREE.Vector3(-1, -0.45, 0.55);
   tf.animate((t) => {
     caller.rest();
     const b = caller.bones;
-    b[B.armR].rotation.set(-0.35, 0.0, -0.55);
-    b[B.foreR].rotation.set(-2.25, 0.35, 0);
-    if (b[B.handR]) b[B.handR].rotation.set(0.2, 0, 0.3);
+    b[B.head].rotation.set(0.1, -0.12 + Math.sin(t * 0.5) * 0.06, 0.1);
+    b[B.spine].rotation.z = Math.sin(t * 0.33) * 0.03;
     b[B.armL].rotation.set(-0.55 - Math.max(0, Math.sin(t * 0.8)) * 0.25, 0, 0.1);
     b[B.foreL].rotation.set(-1.1, 0, 0);
-    b[B.head].rotation.set(0.12, -0.25 + Math.sin(t * 0.5) * 0.08, -0.12);
-    b[B.spine].rotation.z = Math.sin(t * 0.33) * 0.03;
     if (b[B.jaw]) b[B.jaw].rotation.x = Math.max(0, Math.sin(t * 7.0) * Math.sin(t * 1.3)) * 0.3;
+    caller.mesh.updateMatrixWorld(true);
+    const head = b[B.head];
+    const chest = b[B.chest];
+    // The handset follows the skull; the arm reaches for it.
+    head.localToWorld(cw.ear.copy(EAR));
+    head.localToWorld(cw.mouth.copy(MOUTH));
+    head.localToWorld(cw.grip.copy(GRIP));
+    head.localToWorld(cw.aim.copy(AIM));
+    handset.position.copy(cw.ear).add(cw.mouth).multiplyScalar(0.5);
+    handset.quaternion.setFromUnitVectors(Y_UP, cw.ear.sub(cw.mouth).normalize());
+    chest.worldToLocal(cw.grip);
+    chest.worldToLocal(cw.aim);
+    // The fist sits a hand's breadth past the wrist, along the hand.
+    cw.wrist.copy(cw.aim).sub(cw.grip).normalize().multiplyScalar(-0.05).add(cw.grip);
+    reach(b, 'R', cw.wrist, POLE_R, cw.aim);
   });
 
   // --- In the café: a couple at the front table, a reader at the next, the waiter behind the counter. ---
