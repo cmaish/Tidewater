@@ -72,7 +72,7 @@ const BODY: Record<Weathering, { color: string; rough?: string; metal?: string; 
       diffuseColor.rgb *= 1.0 - wxWet * 0.42;
       diffuseColor.rgb *= 1.0 - wxPuddle * 0.55;
     `,
-    rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.3, wxWet * 0.7); roughnessFactor = mix(roughnessFactor, 0.09, wxPuddle);`,
+    rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.3, wxWet * 0.7); roughnessFactor = mix(roughnessFactor, 0.045, wxPuddle);`,
     normal: /* glsl */ `
       {
         vec3 wxNN = mix(normal, nonPerturbedNormal, wxPuddle);
@@ -88,7 +88,7 @@ const BODY: Record<Weathering, { color: string; rough?: string; metal?: string; 
       diffuseColor.rgb *= 1.0 - wxWet * 0.35;
       diffuseColor.rgb *= 1.0 - wxPuddle * 0.5;
     `,
-    rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.1, wxPuddle);`,
+    rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.05, wxPuddle);`,
     normal: /* glsl */ `
       {
         vec3 wxNN = mix(normal, nonPerturbedNormal, wxPuddle);

@@ -67,6 +67,18 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const atmosphere = buildAtmosphere(shared, fx, buildings.spots, fiesta.spots);
   scene.add(atmosphere.group);
   dressing.finish();
+  for (const [g, name] of [
+    [ground.group, 'ground'],
+    [buildings.group, 'buildings'],
+    [harbour.group, 'harbour'],
+    [lighthouse.group, 'lighthouse'],
+    [fiesta.group, 'fiesta'],
+    [people.group, 'people'],
+    [atmosphere.group, 'atmosphere'],
+    [dressing.group, 'dressing'],
+    [interior.group, 'interior'],
+  ] as const)
+    g.name = name;
 
   return {
     parts: [

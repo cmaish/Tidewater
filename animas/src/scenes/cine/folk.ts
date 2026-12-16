@@ -502,6 +502,10 @@ export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; stree
   const glassMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0xc8d8d8, roughness: 0.05, transparent: true, opacity: 0.6 }));
   glassMesh.position.set(0, -0.07, 0.03);
   tf.attach(waiter.bones[B.handL] ?? waiter.bones[B.foreL], glassMesh);
+  const POLISH = {
+    wl: new THREE.Vector3(0.04, -0.17, 0.25), pl: new THREE.Vector3(1, -0.6, 0), al: new THREE.Vector3(0.03, 0.2, 0.3),
+    wr: new THREE.Vector3(), pr: new THREE.Vector3(-1, -0.6, 0), ar: new THREE.Vector3(0.06, -0.08, 0.27),
+  };
   let wpos = 0;
   tf.animate((t, dt) => {
     waiter.rest();
@@ -513,14 +517,18 @@ export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; stree
     const walking = Math.abs(dx) > 0.02;
     waiter.mesh.position.x = cafe.counter.x + wpos;
     walkPose(waiter, t * 7, walking, 0.6);
-    b[B.armL].rotation.set(-0.9, 0, -0.2);
-    b[B.foreL].rotation.set(-0.9, 0, 0.5);
-    b[B.armR].rotation.set(-0.85, 0, 0.2);
-    b[B.foreR].rotation.set(-1.0 + Math.sin(t * 6) * 0.12, Math.sin(t * 6) * 0.3, -0.4);
+    // The glass upright in the left hand, the right hand working a cloth round it.
+    reach(b, 'L', POLISH.wl, POLISH.pl, POLISH.al);
+    POLISH.wr.set(-0.035 + Math.cos(t * 6) * 0.025, -0.075 + Math.sin(t * 6) * 0.02, 0.25);
+    reach(b, 'R', POLISH.wr, POLISH.pr, POLISH.ar);
     b[B.head].rotation.set(0.25, Math.sin(t * 0.27) * 0.4, 0);
   });
 
   // --- Two more in the queue for the late show, under the marquee. ---
+  const FOLD = {
+    wl: new THREE.Vector3(-0.04, -0.15, 0.18), pl: new THREE.Vector3(1, -0.4, 0.5), al: new THREE.Vector3(-0.16, -0.13, 0.15),
+    wr: new THREE.Vector3(0.04, -0.1, 0.2), pr: new THREE.Vector3(-1, -0.4, 0.5), ar: new THREE.Vector3(0.16, -0.08, 0.16),
+  };
   const queue: [Style, number, number][] = [
     [{ jacket: 0x2a2a3a, trousers: 0x18181e, shirt: 0xe0d8c8, tie: 0x2a4a6a, hat: 'fedora', hatColor: 0x1e1e26, scale: 1.02 }, CINE_MID + 1.15, -1.32],
     [{ jacket: 0x5a3a2a, trousers: 0x2a1e18, dress: 0x5a3a2a, ruffle: 0x2a1810, hat: 'rebozo', hatColor: 0x3a2418, scale: 0.92, sugar: 0xe06a2a }, CINE_MID + 1.8, -1.5],
@@ -545,11 +553,9 @@ export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; stree
         b[B.armL].rotation.set(-0.1, 0, 0.12);
         b[B.head].rotation.set(-0.15 + Math.sin(t * 0.2) * 0.1, Math.sin(t * 0.33) * 0.3, 0);
       } else {
-        // Arms folded against the damp.
-        b[B.armL].rotation.set(-0.45, 0, -0.25);
-        b[B.foreL].rotation.set(-1.7, 0, 0.5);
-        b[B.armR].rotation.set(-0.45, 0, 0.25);
-        b[B.foreR].rotation.set(-1.7, 0, -0.5);
+        // Arms folded against the damp: forearms across the waist, the right over the left.
+        reach(b, 'L', FOLD.wl, FOLD.pl, FOLD.al);
+        reach(b, 'R', FOLD.wr, FOLD.pr, FOLD.ar);
         b[B.head].rotation.set(0.05, Math.sin(t * 0.25 + 2) * 0.4 - 0.2, 0);
         b[B.hips].position.x += Math.sin(t * 0.4) * 0.012;
       }
@@ -606,7 +612,8 @@ function buildCat(): { group: THREE.Group; head: THREE.Object3D; tail: THREE.Obj
     hb.add(new THREE.ConeGeometry(0.014, 0.03, 4), M(s * 0.033, 0.05, 0.002, 0, 0, -s * 0.25), { color: 0xd89a8a });
     for (let k = 0; k < 3; k++) hb.add(new THREE.BoxGeometry(0.06, 0.0015, 0.0015), M(s * 0.05, -0.022 + k * 0.006, 0.055, s * 0.3, 0, s * (k - 1) * 0.15), { color: WHITE });
   }
-  for (let k = 0; k < 3; k++) hb.add(new THREE.BoxGeometry(0.008, 0.025, 0.004), M((k - 1) * 0.014, 0.04, 0.046, 0, -0.5, 0), { color: DARK });
+  // The tabby 'M' on the brow, lying on the curve of the skull.
+  for (let k = 0; k < 4; k++) hb.add(new THREE.BoxGeometry(0.005, 0.022, 0.003), M((k - 1.5) * 0.011, 0.038 - Math.abs(k - 1.5) * 0.004, 0.043, -0.72, 0, (k - 1.5) * 0.35), { color: 0xa0541e });
   const hm = new THREE.Mesh(hb.geometry(), fur);
   head.add(hm);
   const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.9, 0.5) });

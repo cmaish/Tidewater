@@ -71,7 +71,7 @@ export function skullAt(d: THREE.Vector3): SkullPoint {
     const [u, v] = left(d, e);
     const dist = (Math.abs(u / 0.27) ** 3 + Math.abs((v - 0.01) / (v > 0 ? 0.22 : 0.25)) ** 3) ** (1 / 3);
     const inside = smooth(1.0, 0.45, dist);
-    push -= 0.05 * inside;
+    push -= 0.055 * inside;
     cavity = Math.max(cavity, smooth(0.98, 0.62, dist));
     // The brow and the rim of the socket stand out a little.
     const rim = Math.exp(-(((dist - 1.12) / 0.16) ** 2));
@@ -133,7 +133,7 @@ export function buildSkull(f: FigureBuilder, look: SkullLook): void {
     const below = smooth(1.66, 1.5, p.y);
     s.c.lerp(warm, 0.12 * below + 0.05 * smooth(0.0, -0.1, p.z));
     const k = Math.max(cav[i], pal[i] * 0.9);
-    s.c.lerp(dark, smooth(0.05, 0.85, k));
+    s.c.lerp(dark, smooth(0.12, 0.62, k));
     s.rough = 0.5 + 0.4 * k;
     s.ao = 1 - 0.75 * smooth(0.1, 0.9, k);
   });

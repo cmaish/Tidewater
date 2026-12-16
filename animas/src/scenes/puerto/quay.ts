@@ -136,7 +136,9 @@ export function buildQuayDressing(mats: Materials, atlas: SignAtlas): QuayDressi
         if (h < 0.15) c.set(0x8a2a22);
         else if (h > 0.31) c.set(0xd8cfb8);
         else c.set(0x2f6c70);
-        c.multiplyScalar(0.85 + 0.15 * Math.sin(p.x * 31));
+        // lapped strakes: alternate bands a shade apart, darker at each lap's lower edge
+        const band = h * 24;
+        c.multiplyScalar(0.84 + 0.1 * (Math.floor(band) % 2) + 0.06 * (band - Math.floor(band)));
       },
     });
   }
@@ -382,7 +384,7 @@ function buildGulls(mats: Materials): { group: THREE.Group; update(t: number, dt
     { pos: new THREE.Vector3(CANTINA.x0 + 4.6, CANTINA.yTop + 1.43, FACADE_Z - 0.12), yaw: 0.3, seed: 3 },
     { pos: new THREE.Vector3(CANTINA.x0 + 3.6, CANTINA.yTop + 1.43, FACADE_Z - 0.14), yaw: -0.4, seed: 7 },
     { pos: new THREE.Vector3(8.2, QUAY_Y + 0.06 + 0.47, 0.6), yaw: 2.6, seed: 4 },
-    { pos: new THREE.Vector3(7.6, QUAY_Y + 0.92, -0.35), yaw: 1.4, seed: 5 },
+    { pos: new THREE.Vector3(7.75, QUAY_Y + 0.96, -0.35), yaw: 1.4, seed: 5 },
     { pos: new THREE.Vector3(-6.2, HOTEL.top + 0.12, HOTEL.z + 0.2), yaw: 0.1, seed: 6 },
     { pos: new THREE.Vector3(L.x + 0.95, 1.05 + 6.6 + 0.08, L.z - 0.55), yaw: 2.0, seed: 8 },
   ];
@@ -439,10 +441,11 @@ function buildGulls(mats: Materials): { group: THREE.Group; update(t: number, dt
     headIM.setMatrixAt(i, base.clone().multiply(tmp.compose(new THREE.Vector3(0, 0.3, 0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, look, 0)), new THREE.Vector3(1, 1, 1))));
     for (const s of [-1, 1]) {
       // the wing is built pointing out along +x; the left one is its mirror image
-      const w = base.clone().multiply(tmp.makeTranslation(s * 0.06, 0.25, 0.07));
+      const w = base.clone().multiply(g.flying ? tmp.makeTranslation(s * 0.06, 0.25, 0.07) : tmp.makeTranslation(s * 0.072, 0.235, 0.08));
       if (s < 0) w.multiply(mirror);
+      // flying: the wing beats about the body's long axis; perched: folded flat against the flank, tip over the tail
       if (g.flying) w.multiply(rot.makeRotationZ(flap));
-      else w.multiply(rot.makeRotationY(Math.PI / 2 - 0.1)).multiply(rot2.makeRotationX(1.2));
+      else w.multiply(rot.makeRotationY(Math.PI / 2 - 0.03)).multiply(rot2.makeRotationX(1.42));
       wingIM.setMatrixAt(i * 2 + (s > 0 ? 1 : 0), w);
     }
   };

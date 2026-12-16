@@ -170,7 +170,7 @@ function buildBeams(shared: SharedUniforms, heads: THREE.Vector3[], dir: THREE.V
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       ...shared,
-      uColor: { value: new THREE.Vector3(1.0, 0.93, 0.8).multiplyScalar(1.1) },
+      uColor: { value: new THREE.Vector3(1.0, 0.93, 0.8).multiplyScalar(0.75) },
       uHeads: { value: heads.map((h) => h.clone()) },
       uDir: { value: dir.clone() },
       uLen: { value: L },
@@ -224,7 +224,10 @@ void main() {
     t1 = min(t1, zs / max(dot(v, fwd), 1e-3));
   }
   if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
-  float phase = 0.55 + 1.8 * pow(max(dot(-v, uDir), 0.0), 6.0);
+  // Looking down a beam the path through it is many times longer than across it: even that out, so the beam reads
+  // from the side without the view down it turning to fog.
+  float along = dot(v, uDir);
+  float evenOut = mix(1.0, 0.22, along * along);
   float jit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime * 7.0) * 43758.5453);
   const int N = 12;
   float dt = (t1 - t0) / float(N);
@@ -238,9 +241,12 @@ void main() {
     float prof = exp(-(r * r) / (R * R) * 2.2) * step(0.0, s) * step(s, uLen);
     float fall = smoothstep(0.0, 0.25, s) * (1.0 - s / uLen) * (1.0 - s / uLen) / (0.35 + s * 0.6);
     float mist = 0.6 + 0.4 * vn(p.xz * 1.6 + vec2(uTime * 0.3, uTime * 0.1) + p.y);
-    acc += prof * fall * mist;
+    // Forward scatter: a glare where the ray looks back at the lamp itself.
+    float ph = 0.7 + 2.4 * pow(max(dot(rel / max(length(rel), 1e-3), -v), 0.0), 10.0);
+    acc += prof * fall * mist * ph;
   }
-  gl_FragColor = vec4(uColor * acc * dt * phase, 1.0);
+  // A soft knee: across the beam it reads as a shaft of lit rain; looking down it, it saturates instead of whiting out.
+  gl_FragColor = vec4(uColor * (1.0 - exp(-acc * dt * evenOut * 4.0)), 1.0);
 }`,
   });
   const m = new THREE.Mesh(g.geometry(), mat);
