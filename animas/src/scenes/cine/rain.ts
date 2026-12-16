@@ -98,21 +98,21 @@ void main() {
   vec4 vp = viewMatrix * vec4(q, 1.0);
   float pix = -vp.z * uPixel;
   float w0 = 0.011;
-  float w = max(w0, pix * 1.25);
+  float w = max(w0, pix * 1.6);
   q += side * position.x * w;
   vUv = vec2(position.x * 2.0, position.y);
 
   // Lit by what's near: each lamp, more when it's behind the drop (light scatters forward through water), the
   // headlamp cones, and a little of the overcast.
-  vec3 c = uAmbient * 0.6;
+  vec3 c = uAmbient * 2.2 + vec3(0.02, 0.018, 0.02);
   for (int i = 0; i < FX_LIGHTS; i++) {
     vec3 L = uLightPos[i] - p;
     float d2 = dot(L, L);
     float back = pow(max(dot(normalize(L), -toCam), 0.0), 3.0);
-    c += uLightCol[i] * (0.35 + 2.2 * back) / (1.0 + d2 * 0.5);
+    c += uLightCol[i] * (0.4 + 3.0 * back) / (1.0 + d2 * 0.35);
   }
   c += headLight(p, toCam) * 1.4;
-  vCol = c * bright * uGain * alive * (w0 / w) * 0.55;
+  vCol = c * bright * uGain * alive * (w0 / w) * 1.9;
   if (alive < 0.5) q = vec3(0.0, -200.0, 0.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.0);
 }`,

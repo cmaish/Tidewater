@@ -106,7 +106,7 @@ void main() {
 
 /** The marquee's bulbs, all one instanced mesh; each knows its place in its chase. */
 function bulbMesh(bulbs: { p: THREE.Vector3; seq: number; group: number }[], uTime: { value: number }): THREE.InstancedMesh {
-  const geo = new THREE.SphereGeometry(0.042, 10, 7);
+  const geo = new THREE.SphereGeometry(0.042, 8, 4);
   const seq = new Float32Array(bulbs.length * 2);
   bulbs.forEach((b, i) => seq.set([b.seq, b.group], i * 2));
   geo.setAttribute('aSeq', new THREE.InstancedBufferAttribute(seq, 2));
@@ -215,7 +215,20 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   rig.point('marquee', LAMP.marquee, 0xffc070, 26, 1.4);
   rig.point('blade', LAMP.blade, 0xff3a6a, 14, 1.1, { flicker: neonStutter(7) });
   rig.point('cafe', LAMP.cafe, 0xffb060, 9, 1.0);
-  rig.point('west', LAMP.west, 0xffb36a, 10, 1.0, { shadow: true, mapSize: hi ? 1024 : 512 });
+  // The west lamp throws the long shadows across the front pavement: a spot aimed down, so one map, not six.
+  const west = new THREE.SpotLight(0xffb36a, 10, 0, 1.3, 0.55, 2);
+  west.name = 'west';
+  west.position.copy(LAMP.west);
+  west.target.position.set(LAMP.west.x, WALK_Y, LAMP.west.z);
+  west.castShadow = true;
+  west.shadow.mapSize.set(hi ? 1024 : 512, hi ? 1024 : 512);
+  west.shadow.bias = -0.001;
+  west.shadow.normalBias = 0.02;
+  west.shadow.radius = 4;
+  west.shadow.camera.near = 0.3;
+  west.shadow.camera.far = 12;
+  scene.add(west, west.target);
+  rig.add(west, 1.0);
   rig.point('east', LAMP.east, 0xffb36a, 10, 1.0);
   rig.point('corner', LAMP.corner, 0xc8e0ff, 9, 1.0);
   // Effects-only light: the neon cup and the booth's lamp glow in the wet air but light nothing.
@@ -297,9 +310,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(smoke.mesh);
   scene.add(
     fogSheets(shared, rig.fx, [
-      { x: 0, y: STREET_Y + 0.4, z: 3.8, w: 20, d: 7.2, density: 0.12 },
-      { x: 0, y: STREET_Y + 1.3, z: 1.5, w: 20, d: 14, density: 0.07 },
-      { x: 0, y: STREET_Y + 3.2, z: 0, w: 20, d: 20, density: 0.04 },
+      { x: 0, y: STREET_Y + 0.5, z: 3.8, w: 20, d: 7.2, density: 0.05 },
+      { x: 0, y: STREET_Y + 2.6, z: 1.5, w: 20, d: 14, density: 0.035 },
     ]),
   );
   const halos = new Halos(shared, 32);
@@ -347,7 +359,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
       folk,
     ],
     pickables,
-    view: { target: new THREE.Vector3(-2.2, 3.2, 0.6), azimuth: 0.42, polar: 1.08, distance: 44, minPolar: 0.45, maxPolar: 1.42, minDistance: 16, maxDistance: 72 },
+    view: { target: new THREE.Vector3(-2.6, 2.7, 0.9), azimuth: 0.4, polar: 1.17, distance: 40, minPolar: 0.45, maxPolar: 1.42, minDistance: 16, maxDistance: 72 },
     look: {
       exposure: 1.3,
       bloom: 0.075,

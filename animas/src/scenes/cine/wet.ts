@@ -93,7 +93,7 @@ void main() {
   // Puddles in the dips: mirror-flat water; between them, wet asphalt, glossy but rough.
   float n = fbm(p * 0.38 + vec2(3.7, 1.3)) + fbm(p * 1.6) * 0.12;
   float bias = road ? gut * 0.5 - 0.04 - smoothstep(2.0, 0.0, abs(p.y - ${f((BACK_KERB + FRONT_KERB) / 2)})) * 0.04 : -0.16;
-  float puddle = smoothstep(0.55, 0.6, n + bias) * wet;
+  float puddle = smoothstep(0.5, 0.56, n + bias) * wet;
   puddle = max(puddle, gut * 0.85 * wet);
 
   vec2 s = rings(p, uTime, 0.85, 0.0) + rings(p + 0.43, uTime * 1.07 + 3.1, 0.85, 5.3) + rings(p * 1.31 + 0.2, uTime * 0.93 + 1.7, 0.85, 11.9) * 0.8;
@@ -114,7 +114,7 @@ void main() {
   // Long streaks: the light of each lamp smeared down the asphalt toward the eye, broken up by the grain.
   float j = hh(gl_FragCoord.xy + vec2(fract(uTime * 7.0) * 61.0, 0.0));
   float grain = vn(p * vec2(3.0, 0.6) + 4.0);
-  float len = 0.05 + grain * 0.03;
+  float len = 0.06 + grain * 0.04;
   vec3 streak = vec3(0.0);
   float wsum = 0.0;
   for (int i = -5; i <= 5; i++) {
@@ -126,8 +126,8 @@ void main() {
   streak /= wsum;
   vec3 refl = mix(streak, sharp, puddle);
 
-  float glossy = clamp(0.16 + F * 1.6, 0.0, 0.6) * wet;
-  float mirror = clamp(0.38 + F * 2.2, 0.0, 0.92) * wet;
+  float glossy = clamp(0.3 + F * 2.0, 0.0, 0.75) * wet;
+  float mirror = clamp(0.6 + F * 2.0, 0.0, 0.95) * wet;
   float k = mix(glossy, mirror, puddle);
 
   // Broad sheen of the lamps on the wet ground (for the ones the mirror can't see), and the ring crests catching
@@ -141,7 +141,7 @@ void main() {
   }
   float crest = length(s) * 2.0;
   vec3 add = refl * k + sheen * 0.05 * wet + crest * (uAmbient * 0.3 + fxPointLight(vWorld + vec3(0.0, 0.5, 0.0), 0.35) * 0.012) * wet;
-  float darken = road ? 0.3 : 0.22;
+  float darken = road ? 0.38 : 0.25;
   float a = clamp(k + (1.0 - k) * darken * wet, 0.0, 1.0);
   gl_FragColor = vec4(add, a);
 }`,
