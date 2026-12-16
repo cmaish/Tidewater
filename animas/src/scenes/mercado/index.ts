@@ -1,46 +1,189 @@
-import * as THREE from 'three';
-import { buildEnvironment, buildPlinth, buildSky, createRig, type SceneBuild, type SceneContext, type SkyParams } from '../../common';
+import { Flames, Smoke, THREE, buildEnvironment, buildPlinth, buildSky, createRig, fogSheets, rng, type SceneBuild, type SceneContext, type SkyParams } from '../../common';
+import { Flora } from './flora';
+import { sunMotes, sunVolume } from './fx';
+import { buildHall } from './hall';
+import { FLOOR, GROUND, HALL, SPOT, SUN_COLOR, SUN_DIR } from './layout';
+import { buildLife } from './life';
+import { paintAtlas } from './paint';
+import { batches, palette, realize } from './parts';
+import { buildPlaza } from './plaza';
+import { buildStalls } from './stalls';
+import { buildTruck } from './truck';
 
-/** Placeholder: the plinth under an empty sky, until the scene is modelled. */
+/** Just after sunrise: lilac overhead, peach along the eastern horizon, a small fierce sun barely clear of it. */
+const DAWN: SkyParams = {
+  keyDir: SUN_DIR,
+  zenith: [0.12, 0.15, 0.36],
+  mid: [0.27, 0.29, 0.52],
+  horizon: [0.74, 0.58, 0.6],
+  below: [0.05, 0.045, 0.05],
+  disc: [80, 62, 40],
+  discRadius: 0.0105,
+  maria: 0,
+  glowA: [2.0, 1.15, 0.55],
+  glowAk: 26,
+  glowB: [0.55, 0.33, 0.2],
+  glowBk: 4.5,
+  horizonGlow: [1.5, 0.7, 0.32],
+  horizonFocus: 2.5,
+  stars: 0,
+  envBoost: 1.0,
+  envGround: [0.3, 0.22, 0.15],
+  envBlobs: [],
+};
+
+/** Mercado del Alba: the flower market as it opens, the low sun slanting into the iron-and-glass hall. */
 export async function build(ctx: SceneContext): Promise<SceneBuild> {
-  const { renderer, scene, mats } = ctx;
-  const sky: SkyParams = {
-    keyDir: new THREE.Vector3(-0.5, 0.5, -0.7),
-    zenith: [0.01, 0.015, 0.04],
-    mid: [0.03, 0.04, 0.08],
-    horizon: [0.08, 0.07, 0.1],
-    below: [0.01, 0.01, 0.012],
-    disc: [2.6, 2.5, 2.25],
-    discRadius: 0.041,
-    maria: 1,
-    glowA: [0.1, 0.11, 0.16],
-    glowAk: 9,
-    glowB: [0.05, 0.06, 0.1],
-    glowBk: 2.5,
-    horizonGlow: [0, 0, 0],
-    horizonFocus: 2,
-    stars: 1,
-    envBoost: 3,
-    envGround: [0.1, 0.08, 0.06],
-    envBlobs: [],
-  };
-  scene.environment = buildEnvironment(renderer, sky);
-  scene.environmentIntensity = 0.6;
-  scene.add(buildSky(sky));
-  const moon = new THREE.DirectionalLight(0x9db4ec, 1.2);
-  moon.position.copy(sky.keyDir).multiplyScalar(40);
-  scene.add(moon, moon.target);
-  const rig = createRig(scene, { keyDir: sky.keyDir, keyFx: new THREE.Vector3(0.5, 0.6, 0.85), ambientFx: new THREE.Vector3(0.05, 0.07, 0.11) }, moon);
-  scene.add(new THREE.HemisphereLight(0x3a4a78, 0x0a0806, 0.4));
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), mats.surface('setts', 0x6a645c));
-  ground.position.y = 0.9;
-  ground.receiveShadow = true;
-  scene.add(ground);
-  const plinth = buildPlinth(mats, { title: 'Á N I M A S', sub: 'en construcción', edge: () => 1.0 });
+  const { renderer, scene, shared, mats, quality } = ctx;
+  scene.environment = buildEnvironment(renderer, DAWN);
+  scene.environmentIntensity = 0.8;
+  scene.add(buildSky(DAWN));
+
+  // The sun: the one key light, its shadow camera fitted round the block (and the table it throws onto).
+  const target = new THREE.Vector3(-1, 3, -1);
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 7.0);
+  sun.position.copy(target).addScaledVector(SUN_DIR, 45);
+  sun.target.position.copy(target);
+  sun.castShadow = true;
+  const size = quality.ao ? 2048 : 1024;
+  sun.shadow.mapSize.set(size, size);
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.02;
+  {
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.copy(sun.position);
+    cam.lookAt(target);
+    cam.updateMatrixWorld();
+    const inv = cam.matrixWorldInverse;
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (const x of [-10.8, 10.8]) for (const y of [-4.1, 11.6]) for (const z of [-10.8, 10.8]) {
+      const p = new THREE.Vector3(x, y, z).applyMatrix4(inv);
+      lo.min(p);
+      hi.max(p);
+    }
+    const sc = sun.shadow.camera;
+    sc.left = lo.x - 0.2;
+    sc.right = hi.x + 0.2;
+    sc.bottom = lo.y - 0.2;
+    sc.top = hi.y + 0.2;
+    sc.near = Math.max(0.5, -hi.z - 1);
+    sc.far = -lo.z + 60;
+    sc.updateProjectionMatrix();
+  }
+  scene.add(sun, sun.target);
+  sun.layers.enableAll();
+  const rig = createRig(scene, { keyDir: SUN_DIR, keyFx: new THREE.Vector3(16, 10.5, 6), ambientFx: new THREE.Vector3(0.15, 0.18, 0.3) }, sun);
+
+  const pickables: THREE.Object3D[] = [];
+  const model = new THREE.Group();
+  scene.add(model);
+
+  // --- Everything static ------------------------------------------------------------------------------------------
+  const atlas = paintAtlas(rng(1911));
+  const B = batches();
+  const P = palette(mats, atlas.texture);
+  const F = new Flora();
+  const hall = buildHall(B, atlas);
+  model.add(hall.group);
+  const stalls = buildStalls(B, F, atlas);
+  model.add(stalls.group);
+  const truckRy = 0.1;
+  const truck = buildTruck(B, F, atlas, SPOT.truckRear, truckRy);
+  const plaza = buildPlaza(B, F, atlas, shared);
+  model.add(plaza.group);
+  realize(B, P, model, pickables);
+  for (const m of F.build()) {
+    model.add(m);
+    pickables.push(m);
+  }
+
+  const plinth = buildPlinth(mats, { title: 'M E R C A D O · D E L · A L B A', sub: 'Mercado de flores · amanecer · escala 1:87', edge: () => GROUND });
   scene.add(plinth.group);
+  pickables.push(...plinth.pickables);
+
+  // --- The night's bulbs still on inside; the atole brazier --------------------------------------------------------
+  const warm = 0xffb066;
+  rig.point('bulbsA', new THREE.Vector3(-1.55, 4.35, -3.3), warm, 3.2, 1, { distance: 9 });
+  rig.point('bulbsB', new THREE.Vector3(-6.45, 4.35, -3.6), warm, 3.2, 1, { distance: 9 });
+  rig.point('bulbsC', new THREE.Vector3(-4.0, 4.35, -7.1), warm, 3.2, 1, { distance: 9 });
+  const flick = (s: number) => (t: number) => 1 + Math.sin(t * 7.1 + s) * 0.06 + Math.sin(t * 13.7 + s * 2) * 0.04;
+  rig.point('brazier', plaza.brazier.clone().add(new THREE.Vector3(0, 0.1, 0.25)), 0xff7a30, 0.9, 2, { distance: 3, flicker: flick(1) });
+  const flames = new Flames(shared);
+  flames.add(plaza.brazier.clone().add(new THREE.Vector3(-0.15, 0.03, 0.2)), 0.35);
+  flames.add(plaza.brazier.clone().add(new THREE.Vector3(0.2, 0.03, 0.18)), 0.3);
+  model.add(flames.build());
+
+  // --- People, pigeons, a dog -----------------------------------------------------------------------------------
+  const life = buildLife({ truckTail: truck.tail, loaderStand: truck.loaderStand, truckRy, perches: plaza.perches });
+  model.add(life.group);
+  pickables.push(...life.pickables);
+
+  // --- The air: sunlit dust in the hall, haze on the plaza, motes, low mist, steam ----------------------------------
+  const sunTint = SUN_COLOR.clone();
+  const hallAir = sunVolume(shared, sun, {
+    min: new THREE.Vector3(HALL.x0 + 0.16, FLOOR, HALL.z0 + 0.16),
+    max: new THREE.Vector3(HALL.x1 - 0.16, 10.0, HALL.z1 + 0.05),
+    softLo: new THREE.Vector3(0.0, 0.25, 0.0),
+    softHi: new THREE.Vector3(0.0, 0.4, 0.3),
+    steps: quality.ao ? 44 : 28,
+    density: 0.2,
+    color: sunTint.clone().multiplyScalar(2.6),
+    hall: true,
+    lowY: 3.0,
+    lowK: 0.4,
+  });
+  const plazaAir = sunVolume(shared, sun, {
+    min: new THREE.Vector3(-10, GROUND, -10),
+    max: new THREE.Vector3(10, 4.2, 10),
+    softLo: new THREE.Vector3(1.0, 0.0, 1.0),
+    softHi: new THREE.Vector3(1.0, 2.4, 1.0),
+    exclude: { min: new THREE.Vector3(HALL.x0 + 0.1, -5, HALL.z0 + 0.1), max: new THREE.Vector3(HALL.x1 - 0.1, 20, HALL.z1 - 0.05) },
+    steps: quality.ao ? 28 : 18,
+    density: 0.06,
+    color: sunTint.clone().multiplyScalar(2.6),
+    lowY: 1.9,
+    lowK: 1.6,
+  });
+  const motes = sunMotes(shared, sun, {
+    count: 700,
+    min: new THREE.Vector3(HALL.x0 + 0.3, FLOOR + 0.2, HALL.z0 + 0.3),
+    max: new THREE.Vector3(HALL.x1 - 0.3, 7.5, HALL.z1 + 0.6),
+    size: 0.045,
+    color: new THREE.Color(1.0, 0.78, 0.52).multiplyScalar(4),
+  });
+  model.add(hallAir.mesh, plazaAir.mesh, motes.mesh);
+  model.add(
+    fogSheets(shared, rig.fx, [
+      { x: 4.5, y: 1.3, z: 4.5, w: 11, d: 11, density: 0.16 },
+      { x: -3.5, y: 1.55, z: 5.5, w: 12, d: 8, density: 0.12 },
+      { x: 6.0, y: 1.85, z: -2.5, w: 8, d: 8, density: 0.1 },
+      { x: 0.5, y: 2.3, z: 2.0, w: 16, d: 14, density: 0.06 },
+    ]),
+  );
+  const steam = new Smoke(shared, rig.fx, 70, new THREE.Vector3(0.05, 0, 0.03));
+  for (const p of plaza.steam) steam.add({ at: p, rate: 2.4, size: 0.1, life: 4.2, alpha: 0.32, color: [2.0, 1.6, 1.2], rise: 0.32, grow: 3.4 });
+  model.add(steam.mesh);
+
   return {
-    parts: [{ update: (t) => rig.update(t) }],
-    pickables: [ground, ...plinth.pickables],
-    view: { target: new THREE.Vector3(0, 1.5, 0), azimuth: -0.5, polar: 1.0, distance: 48 },
+    parts: [
+      { update: (t) => rig.update(t) },
+      { update: () => (hallAir.update(), plazaAir.update(), motes.update()) },
+      { update: (t) => hall.update(t) },
+      plaza,
+      life,
+      steam,
+    ],
+    pickables,
+    view: { target: new THREE.Vector3(-2.0, 2.6, -1.2), azimuth: 0.42, polar: 1.0, distance: 47 },
+    look: {
+      exposure: 0.55,
+      shadowTint: [0.88, 0.92, 1.12],
+      shadowAmount: 0.5,
+      highlightTint: [1.08, 1.0, 0.9],
+      highlightAmount: 0.45,
+      saturation: 1.12,
+      bloom: 0.05,
+    },
   };
 }
