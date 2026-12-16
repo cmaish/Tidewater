@@ -9,6 +9,26 @@ import { buildUI, type UI } from './ui';
 
 export type { Updatable } from './scene';
 
+type Workaround = 'reflections' | 'lampShadows' | 'shadows' | 'sky';
+/** What to switch off, in order, when a GPU draws a scene as NaN (see Diorama.checkHealth). */
+const WORKAROUNDS: { id: Workaround; label: string; applies: (d: Diorama) => boolean }[] = [
+  { id: 'reflections', label: 'the mirrored reflections', applies: (d) => d.pipeline.reflect },
+  {
+    id: 'lampShadows',
+    label: 'the shadows from lamps',
+    applies: (d) => {
+      let any = false;
+      d.scene.traverse((o) => {
+        const l = o as THREE.Light & { isPointLight?: boolean; isSpotLight?: boolean };
+        if ((l.isPointLight || l.isSpotLight) && l.castShadow) any = true;
+      });
+      return any;
+    },
+  },
+  { id: 'shadows', label: 'all shadows', applies: (d) => d.renderer.shadowMap.enabled },
+  { id: 'sky', label: 'the sky reflections', applies: (d) => !!d.scene.environment },
+];
+
 function pickQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches;
   const small = Math.min(screen.width, screen.height) < 900;
@@ -51,6 +71,10 @@ export class Diorama {
   private lost = 0;
   /** Problems already shown for this scene. */
   private reported = new Set<string>();
+  /** When to check that the picture is made of real numbers (scene time; negative: not due). */
+  private healthAt = -1;
+  /** Features this GPU couldn't draw, switched off for every scene from then on. */
+  private workarounds = new Set<Workaround>();
 
   static async start(canvas: HTMLCanvasElement, ui: HTMLDivElement): Promise<Diorama> {
     const d = new Diorama(canvas);
@@ -197,7 +221,9 @@ export class Diorama {
         this.renderer.compile(this.scene, this.camera);
       });
     else this.renderer.compile(this.scene, this.camera);
+    this.applyWorkarounds();
     this.ui?.show(info);
+    this.healthAt = this.time + 0.75;
   }
 
   private loadSurfaces(): Promise<Record<Surface, SurfaceMaps>> {
@@ -319,6 +345,67 @@ export class Diorama {
     this.focusDist += (want - this.focusDist) * Math.min(1, dt * 4 + (this.time < 0.2 ? 1 : 0));
     this.pipeline.look.focus = this.focusDist;
     this.pipeline.render(this.scene, this.camera);
+    if (this.healthAt >= 0 && this.time >= this.healthAt) this.checkHealth();
+  }
+
+  /**
+   * Some GPUs turn part of the lighting into NaN, which draws as black. Read a patch of the image back; if much of it
+   * isn't a number, switch off the likeliest culprits one at a time (reflections, lamp shadows, all shadows, the
+   * sky's reflections) until it is, and say what this GPU couldn't do.
+   */
+  private checkHealth(): void {
+    this.healthAt = -1;
+    const bad = this.pipeline.invalidShare();
+    if (bad < 0.02) {
+      if (this.tried.length) this.report(`This GPU (${this.gpuName()}) drew parts of this scene as black, so ${this.tried.join(', then ')} ${this.tried.length > 1 ? 'are' : 'is'} turned off.`);
+      this.tried.length = 0;
+      return;
+    }
+    const next = WORKAROUNDS.find((w) => !this.workarounds.has(w.id) && w.applies(this));
+    if (!next) {
+      this.report(`This GPU (${this.gpuName()}) draws ${Math.round(bad * 100)}% of this scene as black, and turning features off didn't help.`);
+      this.tried.length = 0;
+      return;
+    }
+    console.warn(`${Math.round(bad * 100)}% of the image is not a number; turning off ${next.label}`);
+    this.workarounds.add(next.id);
+    this.tried.push(next.label);
+    this.applyWorkarounds();
+    this.healthAt = this.time + 0.5;
+  }
+  private tried: string[] = [];
+
+  private applyWorkarounds(): void {
+    const w = this.workarounds;
+    if (w.has('reflections')) this.pipeline.reflect = false;
+    let recompile = false;
+    if (w.has('lampShadows'))
+      this.scene.traverse((o) => {
+        const l = o as THREE.Light & { isPointLight?: boolean; isSpotLight?: boolean };
+        if ((l.isPointLight || l.isSpotLight) && l.castShadow) {
+          l.castShadow = false;
+          recompile = true;
+        }
+      });
+    if (w.has('shadows') && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false;
+      recompile = true;
+    }
+    if (w.has('sky') && this.scene.environment) {
+      this.scene.environment = null;
+      recompile = true;
+    }
+    if (recompile)
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
+      });
+  }
+
+  gpuName(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
   }
 
   private measure(now: number): void {

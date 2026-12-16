@@ -516,6 +516,27 @@ void main() {
     );
   }
 
+  /**
+   * Share of a patch in the middle of the last frame's HDR image that isn't a finite number (NaN or infinity),
+   * read straight from the GPU. 0 if this browser can't read the image back.
+   */
+  invalidShare(): number {
+    if (this.halfType !== THREE.HalfFloatType) return 0;
+    const rt = this.sceneRT;
+    const w = Math.min(192, rt.width);
+    const h = Math.min(120, rt.height);
+    const buf = new Uint16Array(w * h * 4);
+    try {
+      this.renderer.readRenderTargetPixels(rt, Math.floor((rt.width - w) / 2), Math.floor((rt.height - h) / 2), w, h, buf);
+    } catch {
+      return 0;
+    }
+    let bad = 0;
+    for (let i = 0; i < w * h * 4; i += 4)
+      if ((buf[i] & 0x7c00) === 0x7c00 || (buf[i + 1] & 0x7c00) === 0x7c00 || (buf[i + 2] & 0x7c00) === 0x7c00) bad++;
+    return bad / (w * h);
+  }
+
   setSize(cssW: number, cssH: number): void {
     const s = this.quality.scale;
     const w = Math.max(2, Math.round(cssW * s));
