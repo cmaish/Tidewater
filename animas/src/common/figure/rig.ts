@@ -31,6 +31,12 @@ export enum B {
   /** Ankles; kept level with the ground by the figure unless a scene sets them. */
   footL,
   footR,
+  /**
+   * The lower half of a skirt or apron, hinged at each knee. The figure keeps it hanging as the hips hang (it undoes
+   * the thigh's turn), so cloth falls from the knees when sitting and to the ground when kneeling.
+   */
+  hemL,
+  hemR,
 }
 
 /** Rest positions of the bones relative to their parents. */
@@ -57,6 +63,8 @@ export const RIG: [number, number, number, number][] = [
   [B.fingersR, 0, -0.027, 0],
   [B.shinL, 0, -0.39, 0],
   [B.shinR, 0, -0.39, 0],
+  [B.thighL, 0, -0.43, 0],
+  [B.thighR, 0, -0.43, 0],
 ];
 
 /** Where each bone sits in the rest pose, in the figure's own space. */

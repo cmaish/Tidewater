@@ -104,7 +104,8 @@ void main() {
 
   // Lit by what's near: each lamp, more when it's behind the drop (light scatters forward through water), the
   // headlamp cones, and a little of the overcast.
-  vec3 c = uAmbient * 3.0 + vec3(0.03, 0.027, 0.03);
+  // The overcast lights every drop a little; kept low, so the rain reads as threads by the lamps, not a veil.
+  vec3 c = uAmbient * 1.6 + vec3(0.014, 0.013, 0.015);
   for (int i = 0; i < FX_LIGHTS; i++) {
     vec3 L = uLightPos[i] - p;
     float d2 = dot(L, L);

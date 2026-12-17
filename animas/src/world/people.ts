@@ -206,6 +206,8 @@ export function makeFigure(style: Style, mat: THREE.Material): Figure {
   // Feet stay flat to the ground as the legs swing, unless a scene has turned them itself.
   const footL = bones[B.footL];
   const footR = bones[B.footR];
+  const hemL = bones[B.hemL];
+  const hemR = bones[B.hemR];
   const base = mesh.updateMatrixWorld;
   mesh.updateMatrixWorld = function (force?: boolean) {
     for (const [foot, thigh, shin] of [
@@ -217,6 +219,9 @@ export function makeFigure(style: Style, mat: THREE.Material): Figure {
       const level = Number.isFinite(lean) ? Math.max(-0.6, Math.min(0.6, -lean)) * 0.85 : 0;
       foot.rotation.set(level, 0, 0);
     }
+    // Skirts and aprons hang from the knees as the hips hang, whatever the thighs do.
+    hemL.quaternion.copy(bones[B.thighL].quaternion).invert();
+    hemR.quaternion.copy(bones[B.thighR].quaternion).invert();
     base.call(this, force);
   };
   return figure;

@@ -121,15 +121,24 @@ export function sleeve(f: FigureBuilder, side: Side, cloth: Paint, bottom: numbe
     const r = last.rz;
     rings.push({ y: bottom, rx: r * 0.95, rz: r, x: last.x, z: last.z });
   }
-  f.add(loft(rings, 12, { capTop: true }), null, cloth, sleeveSkin(side), (_i, p, _n, s) => {
+  f.add(loft(rings, 10, { capTop: true }), null, cloth, sleeveSkin(side), (_i, p, _n, s) => {
     // creases inside the elbow and under the arm hold a little shade
     const el = Math.exp(-(((p.y - REST[side.fore].y) / 0.05) ** 2));
     s.ao = 1 - 0.25 * el * smooth(0.0, 0.03, p.z) - 0.2 * smooth(0.06, 0.0, side.s * (p.x - x)) * smooth(a.y - 0.05, a.y - 0.15, p.y) * smooth(a.y - 0.3, a.y - 0.2, p.y);
   });
+  if (bottom < REST[side.fore].y - 0.04) {
+    // A round of cloth at the elbow, on the forearm: hidden inside the sleeve when the arm is straight, it fills the
+    // outside of the bend when the elbow folds, where the sleeve's skin would otherwise thin to a sharp corner.
+    const e = REST[side.fore];
+    const g = blob(V(e.x + side.s * 0.004, e.y + 0.004, 0.0), 0.041, 0.042, 0.043, 8, 6);
+    f.add(g, null, cloth, side.fore, (_i, p, _n, s) => {
+      s.ao = 0.92 - 0.2 * smooth(0.0, 0.03, p.z);
+    });
+  }
   if (opts.open !== false) {
     // the dark inside of the cuff
     const r = rings[rings.length - 1];
-    f.add(loft([{ ...r, rx: r.rx * 0.94, rz: r.rz * 0.94 }, { ...r, y: r.y + 0.03, rx: r.rx * 0.9, rz: r.rz * 0.9 }], 10, { inward: true }), null, { ...cloth, ao: 0.25 }, side.fore);
+    f.add(loft([{ ...r, rx: r.rx * 0.94, rz: r.rz * 0.94 }, { ...r, y: r.y + 0.03, rx: r.rx * 0.9, rz: r.rz * 0.9 }], 8, { inward: true }), null, { ...cloth, ao: 0.25 }, side.fore);
   }
 }
 
@@ -162,12 +171,20 @@ export function trouserLeg(f: FigureBuilder, side: Side, cloth: Paint, hem: numb
     [side.thigh, k.y + 0.05],
     [side.shin, k.y - 0.05],
   ]);
-  f.add(loft(rings, 12), null, cloth, skin, (_i, p, _n, s) => {
+  f.add(loft(rings, 10), null, cloth, skin, (_i, p, _n, s) => {
     // a crease down the front and back, and shade behind the knee and at the crotch
     s.ao = 1 - 0.3 * Math.exp(-(((p.y - k.y) / 0.05) ** 2)) * smooth(0.0, -0.03, p.z) - 0.35 * smooth(0.04, -0.01, side.s * (p.x - x)) * smooth(h.y - 0.02, h.y - 0.12, p.y) * smooth(h.y - 0.25, h.y - 0.12, p.y);
   });
   const r = rings[rings.length - 1];
-  f.add(loft([{ ...r, rx: r.rx * 0.95, rz: r.rz * 0.95 }, { ...r, y: r.y + 0.04, rx: r.rx * 0.9, rz: r.rz * 0.9 }], 10, { inward: true }), null, { ...cloth, ao: 0.25 }, side.shin);
+  f.add(loft([{ ...r, rx: r.rx * 0.95, rz: r.rz * 0.95 }, { ...r, y: r.y + 0.04, rx: r.rx * 0.9, rz: r.rz * 0.9 }], 8, { inward: true }), null, { ...cloth, ao: 0.25 }, side.shin);
+  if (hem < k.y - 0.05) {
+    // A round of cloth at the knee, on the shin: inside the leg when it is straight, the rounded knee of the
+    // trousers when it bends (sitting, kneeling), so the cloth never thins to a corner over the joint.
+    const g = blob(V(x + side.s * 0.004, k.y + 0.004, 0.001), 0.053, 0.056, 0.055, 8, 6);
+    f.add(g, null, cloth, side.shin, (_i, p, _n, s) => {
+      s.ao = 0.95 - 0.25 * smooth(0.0, -0.04, p.z);
+    });
+  }
 }
 
 /** Shin bones from the knee down to the ankle, and the knee cap. */
@@ -212,7 +229,7 @@ export function shoe(f: FigureBuilder, side: Side, leather: Paint, o: { heel?: n
   const slim = o.slim ?? 1;
   const heel = o.heel ?? 0.018;
   const m = new THREE.Matrix4().makeTranslation(a.x, 0, a.z).multiply(mirror(side.s));
-  const g = new THREE.SphereGeometry(1, 14, 8);
+  const g = new THREE.SphereGeometry(1, 12, 7);
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
@@ -233,7 +250,7 @@ export function shoe(f: FigureBuilder, side: Side, leather: Paint, o: { heel?: n
   // sole and heel block
   const sole: Paint = { color: 0x16110d, rough: 0.8 };
   const sp = new THREE.Shape();
-  const n = 14;
+  const n = 12;
   for (let k = 0; k <= n; k++) {
     const t = (k / n) * Math.PI * 2;
     const z = Math.sin(t) > 0 ? 0.045 + Math.sin(t) * 0.118 : 0.045 + Math.sin(t) * 0.09;
@@ -268,7 +285,7 @@ export function cuff(f: FigureBuilder, side: Side, cloth: Paint): void {
     { y: w.y + 0.03, rx: 0.026, rz: 0.03, x: w.x },
     { y: w.y + 0.004, rx: 0.026, rz: 0.03, x: w.x },
     { y: w.y - 0.002, rx: 0.024, rz: 0.028, x: w.x },
-  ], 10), null, cloth, side.fore);
+  ], 8), null, cloth, side.fore);
 }
 
 export { tube };

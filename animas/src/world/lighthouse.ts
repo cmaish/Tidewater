@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch, M, lathe } from '../kit';
 import type { Materials } from '../materials';
 import { DEPTH_GLSL, LAYER_FX, type SharedUniforms } from '../pipeline';
+import { weathered } from '../scenes/puerto/weather';
 import { wetShade } from './ground';
 import { LIGHTHOUSE } from './layout';
 import type { Lights } from './lights';
@@ -108,6 +109,7 @@ export function buildLighthouse(mats: Materials, lights: Lights, shared: SharedU
   const metal = new Batch();
   const roofB = new Batch();
   const dark = new Batch();
+  const glow = new Batch();
 
   // Concrete pad on the rock, with steps down to a landing.
   white.add(new THREE.CylinderGeometry(1.45, 1.6, 0.9, 28), M(L.x, base - 0.45, L.z), { uv: 0.8, shade: wetShade, color: 0xa8a295 });
@@ -121,10 +123,11 @@ export function buildLighthouse(mats: Materials, lights: Lights, shared: SharedU
     [1.02, 0.28],
     [0.94, 0.34],
   ];
-  for (let i = 1; i <= 12; i++) {
-    const t = i / 12;
-    prof.push([0.94 - 0.18 * t, 0.34 + (towerH - 0.6) * t]);
-  }
+  // Rows every half metre, plus a pair hugging each edge of the painted bands so the bands come out crisp.
+  const rows = new Set<number>();
+  for (let i = 1; i <= 12; i++) rows.add(0.34 + ((towerH - 0.6) * i) / 12);
+  for (const e of [2.3, 3.0, 4.4, 5.1]) rows.add(e - 0.015).add(e + 0.015);
+  for (const y of [...rows].sort((p, q) => p - q)) prof.push([0.94 - 0.18 * ((y - 0.34) / (towerH - 0.6)), y]);
   prof.push([0.84, towerH - 0.18], [0.96, towerH - 0.06], [1.04, towerH]);
   prof.push([0.0, towerH]);
   white.add(lathe(prof, 40), M(L.x, base, L.z), {
@@ -174,23 +177,52 @@ export function buildLighthouse(mats: Materials, lights: Lights, shared: SharedU
   );
   roofB.add(new THREE.SphereGeometry(0.11, 14, 10), M(L.x, lr0 + lrH + 0.72, L.z));
   metal.add(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 4), M(L.x, lr0 + lrH + 1.05, L.z), { color: 0x333333 });
-  // Door and windows, facing the pier.
-  dark.add(new THREE.BoxGeometry(0.05, 1.3, 0.62), M(L.x - 0.99, base + 0.95, L.z, 0, 0, 0.06), { color: 0x3a2a1c });
+  // Door and windows, facing the pier. The tower's radius at a height above the base (it tapers from 0.94).
+  const radius = (y: number) => 0.94 - 0.18 * Math.max(0, (y - 0.34) / (towerH - 0.6));
+  const tilt = Math.atan2(0.18, towerH - 0.6);
+  {
+    // A ledged plank door in a dressed-stone surround, under a little hood, with iron strap hinges.
+    const dy = 0.95;
+    const r = radius(dy);
+    const dx = L.x - r;
+    const at = (out: number, y: number, z: number, rz = -tilt) => M(dx - out, base + y, L.z + z, 0, 0, rz);
+    for (let k = 0; k < 5; k++)
+      dark.add(new THREE.BoxGeometry(0.05, 1.24, 0.112), at(0.035, dy - 0.02, -0.232 + k * 0.116), { color: [0x2d4a45, 0x30504a, 0x2a4641, 0x2f4d47, 0x2c4843][k] });
+    for (const y of [0.55, 1.35]) dark.add(new THREE.BoxGeometry(0.02, 0.045, 0.5), at(0.068, y, -0.04), { color: 0x1c1a18 });
+    for (const y of [0.55, 1.35]) dark.add(new THREE.CylinderGeometry(0.018, 0.018, 0.07, 6), at(0.07, y, 0.235), { color: 0x1c1a18 });
+    dark.add(new THREE.SphereGeometry(0.022, 8, 6), at(0.08, 0.95, -0.2), { color: 0x9a7a3a });
+    // surround: jambs, a lintel with a keystone, and a hood over it all
+    for (const z of [-0.36, 0.36]) white.add(new THREE.BoxGeometry(0.24, 1.42, 0.12), at(0.0, dy + 0.02, z), { uv: 1.4, color: 0xcfc8b8 });
+    white.add(new THREE.BoxGeometry(0.24, 0.16, 0.86), at(0.0, dy + 0.78, 0), { uv: 1.4, color: 0xcfc8b8 });
+    white.add(new THREE.BoxGeometry(0.15, 0.2, 0.12), at(0.065, dy + 0.79, 0), { uv: 1.4, color: 0xd8d2c4 });
+    white.add(new THREE.BoxGeometry(0.22, 0.05, 1.0), at(0.06, dy + 0.9, 0, 0.15 - tilt), { uv: 1.4, color: 0xbdb6a6 });
+    // a worn step at the threshold
+    white.add(new THREE.BoxGeometry(0.3, 0.07, 0.8), M(dx - 0.1, base + 0.035, L.z), { uv: 1.4, shade: wetShade, color: 0xa8a295 });
+  }
   for (const [y, a, lit] of [
     [2.0, Math.PI * 0.9, 0],
     [3.8, Math.PI * 1.4, 1],
     [5.5, Math.PI * 0.6, 0],
   ] as const) {
-    const rr = 0.94 - 0.18 * ((y - 0.34) / (towerH - 0.6));
-    const w = new THREE.BoxGeometry(0.04, 0.42, 0.26);
-    (lit ? metal : dark).add(w, M(L.x + Math.cos(a) * rr, base + y, L.z + Math.sin(a) * rr, -a), { color: lit ? 0xffc27a : 0x15181c });
+    const rr = radius(y);
+    const px = (out: number) => L.x + Math.cos(a) * (rr + out);
+    const pz = (out: number) => L.z + Math.sin(a) * (rr + out);
+    // glass (lit from inside, or dark), a frame with a glazing bar, a stone sill and a plain lintel
+    if (lit) glow.add(new THREE.BoxGeometry(0.04, 0.42, 0.26), M(px(0), base + y, pz(0), -a, 0, 0), { color: 0xffb870 });
+    else dark.add(new THREE.BoxGeometry(0.04, 0.42, 0.26), M(px(0), base + y, pz(0), -a), { color: 0x15181c });
+    for (const z of [-0.14, 0.14]) dark.add(new THREE.BoxGeometry(0.05, 0.46, 0.03), M(px(0.01) - Math.sin(a) * z, base + y, pz(0.01) + Math.cos(a) * z, -a), { color: 0x2d4a45 });
+    for (const dy of [-0.22, 0, 0.22]) dark.add(new THREE.BoxGeometry(0.05, 0.025, 0.28), M(px(0.012), base + y + dy, pz(0.012), -a), { color: 0x2d4a45 });
+    white.add(new THREE.BoxGeometry(0.12, 0.05, 0.38), M(px(0.04), base + y - 0.25, pz(0.04), -a), { uv: 1.4, color: 0xcfc8b8 });
+    white.add(new THREE.BoxGeometry(0.06, 0.07, 0.36), M(px(0.02), base + y + 0.26, pz(0.02), -a), { uv: 1.4, color: 0xd8d2c4 });
   }
 
   const meshes: [Batch, THREE.Material][] = [
-    [white, mats.surface('plaster', 0xe6e1d6, { roughness: 1, normalScale: 0.6 })],
+    // Whitewash that the salt air has had its way with: damp at the foot, runs of grime, rust weeping from the gallery.
+    [white, weathered(mats.surface('plaster', 0xe6e1d6, { roughness: 1, normalScale: 0.6 }), 'plaster', { ground: base, amount: 0.75, rustBelow: base + towerH - 0.05 })],
     [metal, mats.plain(0xffffff, 0.5, 0.6)],
     [roofB, mats.plain(0x5d8a7c, 0.5, 0.75)],
     [dark, mats.plain(0xffffff, 0.6)],
+    [glow, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 1.9, 1.4) })],
   ];
   for (const [b, m] of meshes) {
     const mesh = b.mesh(m, true, true);

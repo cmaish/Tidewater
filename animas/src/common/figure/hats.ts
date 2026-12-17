@@ -38,7 +38,7 @@ function brim(r0: number, r1: number, thick: number, lift: (r: number, a: number
 }
 
 /** A crown from a profile of [radius, height] pairs, top last, closed at the top. */
-function crown(profile: [number, number][], seg = 28, shape?: (p: THREE.Vector3) => void): THREE.BufferGeometry {
+function crown(profile: [number, number][], seg = 22, shape?: (p: THREE.Vector3) => void): THREE.BufferGeometry {
   const rings: Ring[] = profile
     .slice()
     .reverse()
@@ -73,7 +73,7 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
           [0.03, 0.126],
           [0, 0.124],
         ],
-        28,
+        22,
         (v) => {
           // a crease along the top and a pinch either side of the front
           v.y -= 0.024 * Math.exp(-((v.x / 0.035) ** 2)) * smooth(0.07, 0.12, v.y) * smooth(-0.11, -0.04, v.z) ;
@@ -85,13 +85,13 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
       f.add(c, m, felt, B.head, (_i, p, _n, s) => {
         s.ao = 1 - 0.3 * smooth(0.03, 0.0, Math.abs(p.x)) * smooth(BASE + 0.08, BASE + 0.11, p.y);
       });
-      f.add(crown([[0.1145, 0.004], [0.1145, 0.03], [0, 0.03]], 28).translate(0, 0, 0), m, { color: band ?? 0x111111, rough: 0.55, sheen: 0.3 }, B.head);
+      f.add(crown([[0.1145, 0.004], [0.1145, 0.03], [0, 0.03]], 22).translate(0, 0, 0), m, { color: band ?? 0x111111, rough: 0.55, sheen: 0.3 }, B.head);
       // snap brim: down at the front, up at the sides and back
       f.add(brim(0.11, 0.205, 0.006, (r, a) => {
         const t = (r - 0.11) / 0.095;
         const front = Math.max(0, Math.sin(a));
         return t * t * (0.022 * Math.cos(a) ** 2 - 0.016 * front ** 3 + 0.01 * Math.max(0, -Math.sin(a)));
-      }, 36, 3), m, felt, B.head, (_i, p, _n, s) => {
+      }, 30, 2), m, felt, B.head, (_i, p, _n, s) => {
         s.ao = 1 - 0.25 * smooth(0.14, 0.11, Math.hypot(p.x, p.z + 0.008));
       });
       break;
@@ -108,15 +108,15 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
           [0.03, 0.232],
           [0, 0.236],
         ],
-        28,
+        22,
       );
       f.add(c, m, felt, B.head);
       const trim: Paint = { color: band ?? 0xc8c8c8, rough: 0.35, metal: band === undefined ? 1 : 0.3 };
-      f.add(crown([[0.11, 0.004], [0.106, 0.042], [0, 0.042]], 28), m, trim, B.head);
-      f.add(crown([[0.0965, 0.11], [0.0925, 0.13], [0, 0.13]], 28), m, trim, B.head);
+      f.add(crown([[0.11, 0.004], [0.106, 0.042], [0, 0.042]], 22), m, trim, B.head);
+      f.add(crown([[0.0965, 0.11], [0.0925, 0.13], [0, 0.13]], 22), m, trim, B.head);
       // a broad brim, flat round the crown, rolling up at the edge
       const lift = (r: number) => 0.055 * smooth(0.22, 0.36, r) ** 1.5 - 0.006 * smooth(0.11, 0.2, r);
-      f.add(brim(0.105, 0.36, 0.008, (r) => lift(r), 40, 4), m, felt, B.head, (_i, p, _n, s) => {
+      f.add(brim(0.105, 0.36, 0.008, (r) => lift(r), 34, 4), m, felt, B.head, (_i, p, _n, s) => {
         const r = Math.hypot(p.x, p.z + 0.008);
         s.ao = 1 - 0.3 * smooth(0.14, 0.105, r);
       });
@@ -128,7 +128,7 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
         const ring = loft([
           { y: lift(r0) + 0.0046, rx: r0, rz: r0 },
           { y: lift(r1) + 0.0046, rx: r1, rz: r1 },
-        ], 44);
+        ], 34);
         // a flat ring lying on the brim: turn it to face up
         const ix = ring.index!;
         for (let i = 0; i < ix.count; i += 3) {
@@ -140,11 +140,11 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
         f.add(ring, m, trim, B.head);
       }
       const edge: THREE.Vector3[] = [];
-      for (let k = 0; k <= 40; k++) {
-        const a = (k / 40) * Math.PI * 2;
+      for (let k = 0; k <= 34; k++) {
+        const a = (k / 34) * Math.PI * 2;
         edge.push(V(Math.cos(a) * 0.364, lift(0.36) + 0.002, Math.sin(a) * 0.364));
       }
-      f.add(tube(edge, edge.map(() => 0.006), 4, { caps: false }), m, trim, B.head);
+      f.add(tube(edge, edge.map(() => 0.006), 3, { caps: false }), m, trim, B.head);
       break;
     }
     case 'straw': {
@@ -165,14 +165,14 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
           [0.075, 0.1],
           [0, 0.104],
         ],
-        26,
+        22,
         (v) => {
           v.y -= 0.012 * Math.exp(-((Math.hypot(v.x, v.z) / 0.05) ** 2)) * smooth(0.08, 0.1, v.y);
         },
       );
       f.add(c, m, straw, B.head, (_i, p, _n, s) => weave(p, s));
-      f.add(crown([[0.112, 0.002], [0.111, 0.022], [0, 0.022]], 26), m, { color: band ?? 0x2a1a12, rough: 0.7 }, B.head);
-      f.add(brim(0.105, 0.27, 0.006, (r, a) => 0.012 * smooth(0.2, 0.27, r) - 0.008 * smooth(0.12, 0.27, r) * Math.max(0, Math.sin(a)), 36, 4), m, straw, B.head, (_i, p, _n, s) => {
+      f.add(crown([[0.112, 0.002], [0.111, 0.022], [0, 0.022]], 22), m, { color: band ?? 0x2a1a12, rough: 0.7 }, B.head);
+      f.add(brim(0.105, 0.27, 0.006, (r, a) => 0.012 * smooth(0.2, 0.27, r) - 0.008 * smooth(0.12, 0.27, r) * Math.max(0, Math.sin(a)), 30, 3), m, straw, B.head, (_i, p, _n, s) => {
         weave(p, s);
         // a frayed, sun-bleached edge
         const r = Math.hypot(p.x, p.z + 0.008);
@@ -182,8 +182,8 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
     }
     case 'flowers': {
       const m = at(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.16, 0, 0.08)));
-      f.add(crown([[0.118, -0.004], [0.122, 0.07], [0.11, 0.09], [0, 0.094]], 26), m, felt, B.head);
-      f.add(brim(0.115, 0.31, 0.006, (r, a) => 0.016 * smooth(0.2, 0.31, r) * (0.6 + 0.4 * Math.cos(a)), 40, 3), m, felt, B.head);
+      f.add(crown([[0.118, -0.004], [0.122, 0.07], [0.11, 0.09], [0, 0.094]], 22), m, felt, B.head);
+      f.add(brim(0.115, 0.31, 0.006, (r, a) => 0.016 * smooth(0.2, 0.31, r) * (0.6 + 0.4 * Math.cos(a)), 32, 3), m, felt, B.head);
       // a heaped garland of open flowers and leaves round the crown
       const palette = [0xff7a00, 0xd0206a, 0xf2e6d6, 0x8a2ab0, 0xffb000, 0xe8345a];
       const leaf: Paint = { color: 0x2e5a22, rough: 0.6 };

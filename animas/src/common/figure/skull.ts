@@ -112,7 +112,7 @@ export function skullNormal(d: THREE.Vector3): THREE.Vector3 {
 export function buildSkull(f: FigureBuilder, look: SkullLook): void {
   const bone: Paint = { color: look.bone, rough: 0.5, ao: 1 };
   // --- The cranium -------------------------------------------------------------------------------------------------
-  const sphere = new THREE.SphereGeometry(1, 30, 24);
+  const sphere = new THREE.SphereGeometry(1, 28, 22);
   const pos = sphere.attributes.position as THREE.BufferAttribute;
   const cav = new Float32Array(pos.count);
   const pal = new Float32Array(pos.count);

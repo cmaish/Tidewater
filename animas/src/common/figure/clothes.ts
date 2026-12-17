@@ -119,7 +119,7 @@ export function jacket(f: FigureBuilder, look: SuitLook): void {
   const rings = look.vest ? JACKET.map((r) => (r.y > 1.4 ? r : { ...r })) : JACKET;
   const vestCol = new THREE.Color(look.jacket.color);
   const shirtCol = new THREE.Color(look.shirt.color);
-  f.add(loft(rings, 28, {}), null, look.jacket, torsoSkin, (_i, p, _n, s) => {
+  f.add(loft(rings, 22, {}), null, look.jacket, torsoSkin, (_i, p, _n, s) => {
     // seams and the shade under the arms and at the collar
     const ax = Math.abs(p.x);
     s.ao = 1 - 0.3 * smooth(0.13, 0.19, ax) * smooth(1.3, 1.22, p.y) * smooth(1.12, 1.2, p.y) - 0.25 * smooth(1.43, 1.452, p.y);
@@ -134,7 +134,7 @@ export function jacket(f: FigureBuilder, look: SuitLook): void {
   });
   // the inside of the hem
   const hem = rings[rings.length - 1];
-  f.add(loft([{ ...hem, y: hem.y + 0.05, rx: hem.rx * 0.95, rz: hem.rz * 0.95 }, { ...hem, rx: hem.rx * 0.985, rz: hem.rz * 0.985 }], 20, { inward: true }), null, { ...look.jacket, ao: 0.3 }, B.hips);
+  f.add(loft([{ ...hem, y: hem.y + 0.05, rx: hem.rx * 0.95, rz: hem.rz * 0.95 }, { ...hem, rx: hem.rx * 0.985, rz: hem.rz * 0.985 }], 16, { inward: true }), null, { ...look.jacket, ao: 0.3 }, B.hips);
   if (look.vest) {
     // the waistcoat ends in two points over the waistband
     for (const s of [-1, 1]) {
@@ -232,7 +232,7 @@ export function seat(f: FigureBuilder, cloth: Paint, belt = true): void {
       { y: 0.9, rx: 0.156, rz: 0.108, z: -0.008 },
       { y: 0.86, rx: 0.126, rz: 0.088, z: -0.006 },
       { y: 0.838, rx: 0.05, rz: 0.04, z: -0.002 },
-    ], 22, { capBottom: true }),
+    ], 18, { capBottom: true }),
     null,
     cloth,
     along([
@@ -244,7 +244,7 @@ export function seat(f: FigureBuilder, cloth: Paint, belt = true): void {
     f.add(loft([
       { y: 0.99, rx: 0.152, rz: 0.104, z: 0.0 },
       { y: 0.968, rx: 0.157, rz: 0.108, z: -0.001 },
-    ], 22), null, { color: 0x1a120c, rough: 0.4 }, B.hips);
+    ], 18), null, { color: 0x1a120c, rough: 0.4 }, B.hips);
     f.add(new THREE.BoxGeometry(0.028, 0.022, 0.006).translate(0, 0.979, 0.106), null, { color: 0xc8a050, rough: 0.3, metal: 1 }, B.hips);
   }
 }
@@ -280,7 +280,10 @@ const BODICE: Ring[] = [
   { y: 0.98, rx: 0.132, rz: 0.092, z: 0.0 },
 ];
 
-/** How the skirt follows the legs: the hips at the waist, the thighs over the lap, the shins below the knee. */
+/**
+ * How the skirt follows the legs: the hips at the waist, the thighs over the lap, and below the knees the hem bones,
+ * which hang as the hips do (so it falls from the knees when sitting and pools on the ground when kneeling).
+ */
 function skirtSkin(p: THREE.Vector3): Weights {
   const l = smooth(-0.12, 0.12, p.x);
   const u = smooth(0.98, 0.8, p.y) * 0.9;
@@ -289,14 +292,14 @@ function skirtSkin(p: THREE.Vector3): Weights {
     [B.hips, 1 - u],
     [B.thighL, u * (1 - kn) * l],
     [B.thighR, u * (1 - kn) * (1 - l)],
-    [B.shinL, u * kn * l],
-    [B.shinR, u * kn * (1 - l)],
+    [B.hemL, u * kn * l],
+    [B.hemR, u * kn * (1 - l)],
   ];
 }
 
 export function dress(f: FigureBuilder, look: DressLook): void {
   // Bodice, its neckline dipping at the front.
-  const bod = loft(BODICE, 24);
+  const bod = loft(BODICE, 20);
   const bp = bod.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < bp.count; i++) {
     if (bp.getY(i) > 1.34 && bp.getZ(i) > 0) bp.setY(i, bp.getY(i) - 0.032 * Math.exp(-((bp.getX(i) / 0.06) ** 2)));
@@ -309,7 +312,7 @@ export function dress(f: FigureBuilder, look: DressLook): void {
   f.add(loft([
     { y: 1.352, rx: 0.15, rz: 0.091, z: 0.004, p: 2.4, wave: [0.03, 16] },
     { y: 1.332, rx: 0.156, rz: 0.098, z: 0.006, p: 2.4, wave: [0.04, 16] },
-  ], 64), null, look.ruffle, torsoSkin, (_i, p, _n, s) => {
+  ], 48), null, look.ruffle, torsoSkin, (_i, p, _n, s) => {
     void p;
     s.ao = 0.9;
   });
@@ -317,7 +320,7 @@ export function dress(f: FigureBuilder, look: DressLook): void {
   const bone = look.bone;
   const bc = new THREE.Color(bone.color);
   const shade = bc.clone().multiplyScalar(0.45);
-  f.add(blob(V(0, 1.27, -0.004), 0.122, 0.13, 0.086, 14, 10), null, bone, B.chest, (_i, p, _n, s) => {
+  f.add(blob(V(0, 1.27, -0.004), 0.122, 0.13, 0.086, 12, 9), null, bone, B.chest, (_i, p, _n, s) => {
     const rib = 0.5 + 0.5 * Math.cos(((p.y - 1.4) / 0.028) * Math.PI * 2);
     const mid = Math.exp(-((p.x / 0.014) ** 2));
     s.c.copy(bc).lerp(shade, 0.6 * smooth(0.55, 0.9, rib) * (1 - mid) * smooth(0.0, 0.04, p.z));
@@ -332,7 +335,7 @@ export function dress(f: FigureBuilder, look: DressLook): void {
   for (const side of SIDES) {
     const a = REST[side.arm];
     const sk: Skin = (p) => mixW([[B.chest, 1]], [[side.arm, 1]], smooth(a.y + 0.06, a.y - 0.03, p.y) * 0.85 + 0.15);
-    f.add(blob(V(a.x + side.s * 0.006, a.y - 0.008, a.z), 0.064, 0.058, 0.062, 12, 8), null, look.dress, sk, (_i, p, _n, s) => {
+    f.add(blob(V(a.x + side.s * 0.006, a.y - 0.008, a.z), 0.064, 0.058, 0.062, 10, 7), null, look.dress, sk, (_i, p, _n, s) => {
       // gathered: little pleats round the puff
       const ang = Math.atan2(p.z - a.z, p.x - a.x);
       s.ao = 0.85 + 0.15 * Math.cos(ang * 9);
@@ -340,7 +343,7 @@ export function dress(f: FigureBuilder, look: DressLook): void {
     f.add(loft([
       { y: a.y - 0.045, rx: 0.054, rz: 0.056, x: a.x + side.s * 0.004, wave: [0.06, 8] },
       { y: a.y - 0.072, rx: 0.05, rz: 0.052, x: a.x + side.s * 0.002, wave: [0.1, 8] },
-    ], 40), null, look.ruffle, side.arm);
+    ], 32), null, look.ruffle, side.arm);
   }
   // The skirt: three tiers, each ending in a ruffle.
   const tiers: [number, number][][] = [
@@ -352,8 +355,8 @@ export function dress(f: FigureBuilder, look: DressLook): void {
   tiers.forEach((tier, ti) => {
     const rings: Ring[] = tier.map(([y, r]) => ({ y, rx: r, rz: r * 0.86, z: 0.01 }));
     const last = rings[rings.length - 1];
-    last.wave = [0.02, 12];
-    f.add(loft(rings, 36), null, ti === 1 ? { ...look.dress, color: lighter } : look.dress, skirtSkin, (_i, p, _n, s) => {
+    last.wave = [0.02, 9];
+    f.add(loft(rings, 27), null, ti === 1 ? { ...look.dress, color: lighter } : look.dress, skirtSkin, (_i, p, _n, s) => {
       // soft folds falling from the waist
       const ang = Math.atan2(p.z, p.x);
       const fold = Math.cos(ang * 9 + ti * 1.3);
@@ -362,16 +365,16 @@ export function dress(f: FigureBuilder, look: DressLook): void {
     // the ruffle at its bottom edge
     const r = tier[tier.length - 1];
     f.add(loft([
-      { y: r[0] + 0.022, rx: r[1] * 0.99, rz: r[1] * 0.86, z: 0.01, wave: [0.025, 11] },
-      { y: r[0] - 0.006, rx: r[1] + 0.022, rz: (r[1] + 0.022) * 0.86, z: 0.01, wave: [0.05, 11] },
-      { y: r[0] - 0.02, rx: r[1] + 0.03, rz: (r[1] + 0.03) * 0.86, z: 0.01, wave: [0.06, 11] },
-    ], 64), null, look.ruffle, skirtSkin);
+      { y: r[0] + 0.022, rx: r[1] * 0.99, rz: r[1] * 0.86, z: 0.01, wave: [0.025, 9] },
+      { y: r[0] - 0.006, rx: r[1] + 0.022, rz: (r[1] + 0.022) * 0.86, z: 0.01, wave: [0.05, 9] },
+      { y: r[0] - 0.02, rx: r[1] + 0.03, rz: (r[1] + 0.03) * 0.86, z: 0.01, wave: [0.06, 9] },
+    ], 36), null, look.ruffle, skirtSkin);
     if (ti === 2) {
       // the dark inside of the hem
       f.add(loft([
         { y: r[0] + 0.06, rx: r[1] * 0.93, rz: r[1] * 0.8, z: 0.01 },
         { y: r[0] - 0.018, rx: (r[1] + 0.028) * 0.99, rz: (r[1] + 0.028) * 0.85, z: 0.01 },
-      ], 30, { inward: true }), null, { ...look.dress, ao: 0.2 }, skirtSkin);
+      ], 24, { inward: true }), null, { ...look.dress, ao: 0.2 }, skirtSkin);
     }
   });
 }
@@ -393,8 +396,8 @@ export function apron(f: FigureBuilder, cloth: Paint, long: boolean): void {
       [B.hips, 1 - u],
       [B.thighL, u * (1 - kn) * l],
       [B.thighR, u * (1 - kn) * (1 - l)],
-      [B.shinL, u * kn * l],
-      [B.shinR, u * kn * (1 - l)],
+      [B.hemL, u * kn * l],
+      [B.hemR, u * kn * (1 - l)],
     ];
   };
   f.add(loft(rings, 14, { a0: 0.42, a1: Math.PI - 0.42 }), null, cloth, sk, (_i, p, _n, s) => {
@@ -417,14 +420,14 @@ export function rebozo(f: FigureBuilder, cloth: Paint): void {
     return t > 0.82 ? stripe : t < 0.12 ? deep : base;
   };
   // the hood, open at the face, lined inside
-  const hood = new THREE.SphereGeometry(0.142, 22, 14, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.45);
+  const hood = new THREE.SphereGeometry(0.142, 18, 11, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.45);
   hood.scale(1.0, 1.06, 1.12);
   hood.translate(0, 1.602, -0.024);
   f.add(hood, null, cloth, B.head, (_i, p, _n, s) => {
     s.c.copy(stripes(p.y * 0.6 + p.z));
     s.ao = 0.9;
   });
-  const lining = new THREE.SphereGeometry(0.137, 22, 14, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.45);
+  const lining = new THREE.SphereGeometry(0.137, 18, 11, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.45);
   lining.scale(1.0, 1.06, 1.12);
   lining.translate(0, 1.602, -0.024);
   const li = lining.index!;
@@ -473,11 +476,11 @@ export function rebozo(f: FigureBuilder, cloth: Paint): void {
     return arm > 0 ? mixW(w, [[p.x > 0 ? B.armL : B.armR, 1]], arm) : w;
   };
   const arc = { a0: Math.PI / 2 + 0.5, a1: Math.PI / 2 + Math.PI * 2 - 0.5 };
-  f.add(drape(loft(rings, 32, arc)), null, cloth, sk, (_i, p, _n, s) => {
+  f.add(drape(loft(rings, 24, arc)), null, cloth, sk, (_i, p, _n, s) => {
     s.c.copy(stripes(p.y));
     s.ao = 0.84 + 0.16 * Math.cos(Math.atan2(p.z, p.x) * 7);
   });
-  f.add(drape(loft(rings, 32, { ...arc, inward: true })), null, { ...cloth, color: deep, ao: 0.5 }, sk);
+  f.add(drape(loft(rings, 24, { ...arc, inward: true })), null, { ...cloth, color: deep, ao: 0.5 }, sk);
   // the fringe along the hem
   for (let k = 0; k < 30; k++) {
     const a = arc.a0 + 0.04 + ((arc.a1 - arc.a0 - 0.08) * k) / 29;
@@ -485,7 +488,7 @@ export function rebozo(f: FigureBuilder, cloth: Paint): void {
     const r = ringAt(rings, Math.max(BOT, Math.min(TOP, 1.21)));
     const x = Math.cos(a) * r.rx * 1.01;
     const z = Math.sin(a) * r.rz * 1.01;
-    f.add(new THREE.BoxGeometry(0.004, 0.045, 0.004).translate(x, y - 0.02, z), null, { ...cloth, color: deep }, sk);
+    f.add(new THREE.CylinderGeometry(0.0024, 0.0024, 0.045, 3, 1, true).translate(x, y - 0.02, z), null, { ...cloth, color: deep }, sk);
   }
 }
 

@@ -376,18 +376,27 @@ export function buildFolk(atlas: THREE.Texture, extra: { cafe: CafeInside; stree
   const kseller = tf.figure({ jacket: 0x2a3a2a, trousers: 0x1a1a18, shirt: 0xd8d0bc, vest: true, hat: 'none', scale: 0.95 }, street.seller.x, street.seller.y, street.seller.z, 0);
   const kcap = flatCap.clone();
   tf.attach(kseller.bones[B.head], kcap);
+  // His palms rest on the papers on the counter (world points, turned into his chest's space each frame); now and
+  // then the right one lifts a paper out to a customer.
+  const KS = { w: new THREE.Vector3(), aim: new THREE.Vector3() };
+  const ksPole = { L: new THREE.Vector3(1, -0.4, -0.6), R: new THREE.Vector3(-1, -0.4, -0.6) };
   tf.animate((t) => {
     kseller.rest();
     const b = kseller.bones;
     const c = (t % 11) / 11;
     const hand = Math.sin(Math.min(1, Math.max(0, (c - 0.55) / 0.3)) * Math.PI);
-    b[B.spine].rotation.x = 0.18;
-    b[B.armL].rotation.set(-0.75, 0, 0.12);
-    b[B.foreL].rotation.set(-0.9, 0, 0);
-    b[B.armR].rotation.set(-0.7 - 0.5 * hand, 0, -0.1);
-    b[B.foreR].rotation.set(-0.95 + 0.6 * hand, 0, 0);
+    b[B.spine].rotation.x = 0.2;
     b[B.head].rotation.set(-0.05, Math.sin(t * 0.4) * 0.35, 0);
     if (b[B.jaw]) b[B.jaw].rotation.x = hand * Math.max(0, Math.sin(t * 9)) * 0.25;
+    kseller.mesh.updateMatrixWorld(true);
+    const chest = b[B.chest];
+    for (const side of ['L', 'R'] as const) {
+      const lift = side === 'R' ? hand : 0;
+      const x = street.seller.x + (side === 'L' ? 0.21 : -0.23);
+      chest.worldToLocal(KS.w.set(x, WALK_Y + 1.13 + lift * 0.18, street.seller.z + 0.38 + lift * 0.2));
+      chest.worldToLocal(KS.aim.set(x, WALK_Y + 1.05 + lift * 0.2, street.seller.z + 0.6 + lift * 0.2));
+      reach(b, side, KS.w, ksPole[side], KS.aim);
+    }
   });
   const browser = tf.figure({ jacket: 0x3a2a3a, trousers: 0x2a2228, dress: 0x3a2a3a, ruffle: 0x221624, hat: 'flowers', hatColor: 0x5a1a2a, scale: 0.94, sugar: 0xd8a030 }, street.browser.x, street.browser.y, street.browser.z, -Math.PI / 2 - 0.2);
   const mag = new THREE.Mesh(atlasPlane(0.22, 0.3, R.mags[3]), paperMat);

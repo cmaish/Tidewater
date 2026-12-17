@@ -17,6 +17,8 @@ export interface WeatherOpts {
   edgeZ?: number;
   /** Overall strength, 0..1. */
   amount?: number;
+  /** Plaster: height of an iron fitting (a gallery, a balcony) that weeps rust down the wall below it. */
+  rustBelow?: number;
 }
 
 const NOISE = /* glsl */ `
@@ -28,7 +30,7 @@ float wxNoise(vec3 x) {
              mix(mix(wxHash(i + vec3(0,0,1)), wxHash(i + vec3(1,0,1)), f.x), mix(wxHash(i + vec3(0,1,1)), wxHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 float wxFbm(vec3 p) { return wxNoise(p) * 0.55 + wxNoise(p * 2.13 + 7.1) * 0.3 + wxNoise(p * 4.7 + 3.3) * 0.15; }
-uniform float uWxGround, uWxEdge, uWxAmount;
+uniform float uWxGround, uWxEdge, uWxAmount, uWxRust;
 `;
 
 /** What each kind does to colour (after color_fragment), roughness, metalness and the normal. */
@@ -48,6 +50,12 @@ const BODY: Record<Weathering, { color: string; rough?: string; metal?: string; 
       diffuseColor.rgb *= 1.0 - wxA * (wxDamp * 0.42 + wxStreak * 0.22 + wxBlot * 0.18);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.76, 0.7) * (0.6 + 0.4 * wxN), wxSalt * 0.35 * wxA);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.92, 0.82), wxDamp * 0.35 * wxA);
+      // rust weeping down from iron fixed into the wall: thin runs that fade with distance below it
+      float wxDrop = uWxRust - vWxPos.y;
+      float wxRustOn = step(0.001, uWxRust) * step(0.0, wxDrop) * (1.0 - smoothstep(0.0, 2.6, wxDrop));
+      float wxRunR = wxNoise(vec3((vWxPos.x - vWxPos.z) * 13.0, vWxPos.y * 0.5, 4.2));
+      float wxRustRun = smoothstep(0.55, 0.85, wxRunR) * wxRustOn * (0.55 + 0.45 * wxNoise(vWxPos * 3.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.2, 0.09) * (0.7 + 0.3 * wxN), wxRustRun * 0.6 * wxA);
     `,
     rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.62, wxDamp * 0.6 * wxA);`,
   },
@@ -119,6 +127,7 @@ export function weathered(base: THREE.MeshStandardMaterial, kind: Weathering, o:
     uWxGround: { value: o.ground ?? 0 },
     uWxEdge: { value: o.edgeZ ?? 0 },
     uWxAmount: { value: o.amount ?? 1 },
+    uWxRust: { value: o.rustBelow ?? 0 },
   };
   const needsNormalY = kind === 'timber';
   m.onBeforeCompile = (shader) => {
