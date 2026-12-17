@@ -584,7 +584,7 @@ export function buildShip(ctx: { mats: Materials; shared: SharedUniforms }, o: S
   }
 
   function hullGeoAdd(g: THREE.BufferGeometry, m: THREE.Matrix4, color: THREE.ColorRepresentation) {
-    const ng = g.toNonIndexed();
+    const ng = g.index ? g.toNonIndexed() : g.clone();
     ng.applyMatrix4(m);
     const pos = ng.attributes.position as THREE.BufferAttribute;
     const c = new THREE.Color(color);

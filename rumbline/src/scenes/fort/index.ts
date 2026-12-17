@@ -221,7 +221,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   brig.group.position.set(5.8, 0, 6.8);
   brig.group.rotation.y = -2.67;
   scene.add(brig.group);
-  const sloop = buildShip(ctx, { kind: 'sloop', name: 'TIDY ANNIE', hull: 0x6a2a22, stripe: 0xe8dcc0, trim: 0x2e5a5e, sails: 'furled', flag: null, pennant: true, lit: true, seed: 22 });
+  const sloop = buildShip(ctx, { kind: 'sloop', name: 'TIDY ANNIE', hull: 0x6a2a22, stripe: 0xe8dcc0, trim: 0x2e5a5e, sails: 'furled', flag: 'house', pennant: true, lit: true, seed: 22 });
   sloop.group.scale.setScalar(0.6);
   sloop.group.position.set(7.0, 0, 2.2);
   sloop.group.rotation.y = -2.5;

@@ -236,7 +236,7 @@ function rockGeometryFor(kind: RockKind, r: number, seed: number): THREE.BufferG
     if (p.y < 0) p.y *= 0.5;
     pos.setXYZ(i, p.x, p.y, p.z);
   }
-  const ng = g.toNonIndexed();
+  const ng = g.index ? g.toNonIndexed() : g.clone();
   ng.deleteAttribute('uv');
   ng.computeVertexNormals();
   return ng;

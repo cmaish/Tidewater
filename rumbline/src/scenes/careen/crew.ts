@@ -301,7 +301,7 @@ export function buildCrew(_ctx: SceneContext, brig: Brig, camp: Camp): Crew {
 
   // --- the captain by the guns ---------------------------------------------------------------------------------------------
   {
-    const at = V(2.35, 0, -0.75);
+    const at = V(3.4, 0, -0.55);
     at.y = h(at.x, at.z);
     const f = folk.figure(find(pirateCaptain, (s) => s.hat === 'captain' && s.parrot === undefined && !s.peg && !s.hook, 131), at.x, at.y, at.z, -1.05);
     folk.animate((t) => {

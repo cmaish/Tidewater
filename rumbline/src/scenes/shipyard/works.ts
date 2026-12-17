@@ -1,4 +1,4 @@
-import { THREE, Batch, M, type Materials, type Ship } from '../../common';
+import { THREE, Batch, M, noise2, type Materials, type Ship } from '../../common';
 import { WOOD, beam, ladder, pole, rng, trestle } from './bits';
 import { ADZE, BLOCKS, CAPSTAN, CARVE, HULL_X, JETTY, LAND, SAW, SLIP_X0, SLIP_X1, SLIP_Z, STEAM, h, slipY } from './layout';
 
@@ -48,6 +48,19 @@ export function buildWorks(mats: Materials, hull: HullFrame): Works {
   const r = rng(17);
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const tint = (c: number, k = 0.12) => new THREE.Color(c).multiplyScalar(1 - k / 2 + r() * k);
+  // a log with its bark on: an open tube (the ends are drawn as cut faces), furrows running along it
+  const barkLog = (a: THREE.Vector3, c: THREE.Vector3, r0: number, r1: number, color: THREE.ColorRepresentation, seed: number) => {
+    const len = a.distanceTo(c);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(a).divideScalar(len));
+    const m = new THREE.Matrix4().compose(a.clone().lerp(c, 0.5), q, new THREE.Vector3(1, 1, 1));
+    plain.add(new THREE.CylinderGeometry(r1, r0, len, 16, 12, true), m, {
+      color,
+      shade: (p, n, col) => {
+        const k = noise2(Math.atan2(n.y, n.z) * 2.6 + seed, p.x * 1.4 + p.z * 1.4, seed);
+        col.multiplyScalar(0.62 + 0.55 * k);
+      },
+    });
+  };
 
   // --- the slipway: two ground ways on sleepers, propped on posts where it leaves the sand and runs into the water ---
   const wayY = (x: number) => slipY(x) - 0.11;
@@ -144,7 +157,7 @@ export function buildWorks(mats: Materials, hull: HullFrame): Works {
   }
   const logR = 0.27;
   const logY = SAW.top + logR;
-  pole(plain, V(SAW.x0 - 0.2, logY, SAW.z), V(SAW.x1 + 0.2, logY, SAW.z), logR, logR * 0.92, { color: 0x6a4e34 }, 14);
+  barkLog(V(SAW.x0 - 0.2, logY, SAW.z), V(SAW.x1 + 0.2, logY, SAW.z), logR, logR * 0.92, 0x6a4e34, 3);
   // the kerf through the part already sawn (a dark slit showing top and bottom), the charcoal line ahead of the saw
   wood.add(new THREE.BoxGeometry(SAW.cut - SAW.x0 + 0.2, logR * 2 + 0.01, 0.014), M((SAW.x0 - 0.2 + SAW.cut) / 2, logY, SAW.z), { color: 0x1e1610 });
   plain.add(new THREE.BoxGeometry(SAW.x1 - SAW.cut + 0.2, 0.004, 0.008), M((SAW.cut + SAW.x1 + 0.2) / 2, logY + logR * 0.93 + 0.004, SAW.z), { color: 0x141210 });
@@ -296,7 +309,7 @@ export function buildWorks(mats: Materials, hull: HullFrame): Works {
   const lx1 = -5.6;
   for (const [dz, y, rr] of logs) {
     const z = 8.7 + dz;
-    pole(plain, V(lx0, h(lx0, z) + y - 0.04, z), V(lx1, h(lx1, z) + y - 0.04, z), rr, rr * 0.88, { color: tint(0x5a4230, 0.2) }, 12);
+    barkLog(V(lx0, h(lx0, z) + y - 0.04, z), V(lx1, h(lx1, z) + y - 0.04, z), rr, rr * 0.88, tint(0x5a4230, 0.2), 7 + dz * 10);
     for (const x of [lx0, lx1]) plain.add(new THREE.CircleGeometry(rr * (x === lx1 ? 0.88 : 1) - 0.01, 12).rotateY(x === lx1 ? Math.PI / 2 : -Math.PI / 2), M(x + (x === lx1 ? 0.003 : -0.003), h(x, z) + y - 0.04, z), { color: 0xc8a070 });
   }
   // crooked knees, grown curved for the frames, leaning on the logs and lying about

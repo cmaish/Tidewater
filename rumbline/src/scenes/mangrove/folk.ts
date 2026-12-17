@@ -280,17 +280,24 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
   {
     const st = find(smuggler, (s) => s.coat === undefined && s.hat === 'bandana' && s.shirt !== 0xc8bca0, 171);
     const f = folk.figure(st, o.lookout.x, o.lookout.y, o.lookout.z, o.lookoutRy);
+    // a dark lantern: an iron case, slit vents round its cap, a glass face at the front behind a hinged shutter
     const iron = new THREE.MeshStandardMaterial({ color: 0x1e1c1a, roughness: 0.5, metalness: 0.6 });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.15), iron);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.155), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb064, emissiveIntensity: 0 }));
-    const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.012).translate(0, 0.085, 0), iron);
+    const glow = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb064, emissiveIntensity: 0 });
+    const box = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.2, 10), iron);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.035, 12).rotateX(Math.PI / 2), glow);
+    const vents = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.025, 10, 1, true), glow);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.07, 10), iron);
+    const shutter = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.012, 12).rotateX(Math.PI / 2).translate(0, 0.066, 0), iron);
     const bail = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.006, 4, 10, Math.PI), iron);
-    box.position.y = -0.14;
-    glass.position.y = -0.14;
-    shutter.position.set(0, -0.225, 0.08);
-    bail.position.y = -0.04;
-    box.castShadow = shutter.castShadow = true;
-    lamp.add(box, glass, shutter, bail);
+    box.position.y = -0.16;
+    glass.position.set(0, -0.16, 0.07);
+    vents.position.y = -0.045;
+    cap.position.y = -0.02;
+    shutter.position.set(0, -0.226, 0.092);
+    bail.position.y = 0.0;
+    box.castShadow = shutter.castShadow = cap.castShadow = true;
+    lamp.add(box, glass, vents, cap);
+    lamp.add(shutter, bail);
     scene.add(lamp);
     const hand = v(-0.2, 1.38, 0.42);
     folk.animate((t) => {
@@ -306,8 +313,8 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
       f.mesh.updateMatrixWorld(true);
       lamp.position.copy(f.mesh.localToWorld(hand.clone().add(v(0, -0.02, 0))));
       lamp.rotation.y = f.mesh.rotation.y;
-      shutter.rotation.x = -s * 1.9;
-      (glass.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.25 + s * 6;
+      shutter.rotation.x = s * 1.9;
+      glow.emissiveIntensity = 0.2 + s * 9;
     });
   }
   // where the signal shows (fixed, for its light: the lookout barely moves)
@@ -321,7 +328,7 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
 
 /** The signal's light and glow: on when the shutter's open. */
 export function lightSignal(rig: Rig, halos: Halos, folk: Folk): void {
-  rig.point('signal', folk.signalAt, 0xffb060, 3.2, 1.2, { flicker: (t) => 0.02 + folk.signal(t) });
-  halos.add(folk.signalAt.clone(), [1, 0.7, 0.4], 0.55, 1.4, (t) => 0.02 + folk.signal(t));
+  rig.point('signal', folk.signalAt, 0xffb060, 4.5, 1.4, { flicker: (t) => 0.02 + folk.signal(t) });
+  halos.add(folk.signalAt.clone(), [1, 0.72, 0.42], 0.7, 1.6, (t) => 0.03 + folk.signal(t));
 }
 

@@ -42,7 +42,8 @@ export function h(x: number, z: number): number {
   // the bay shore: low ground north of the crescent, a beach falling into the bay
   if (x > 0.5) {
     const d = shoreZ(x) - z; // > 0 on land
-    const land = d > 0 ? 0.18 + Math.min(1.25, d * 0.2) + fbm2(x * 0.6, z * 0.6, 2, 9) * 0.12 : 0.18 + d * 0.34;
+    // the beach shelves quickly at the water's edge (a narrow wash of foam), then more gently out into the bay
+    const land = d > 0 ? 0.18 + Math.min(1.25, d * 0.2) + fbm2(x * 0.6, z * 0.6, 2, 9) * 0.12 : d > -1 ? 0.18 + d * 0.75 : -0.57 + (d + 1) * 0.34;
     y = Math.max(y, Math.max(land, -2.3));
   }
   return y;

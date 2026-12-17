@@ -89,15 +89,12 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   scene.add(camp.group);
   pickables.push(...camp.pickables);
   parts.push(camp);
-  // her bottom: foul aft, scraped forward, wet tar where the tarrers work (and patches cleared round each scraper)
-  const pot = camp.spots.tarPot;
+  // her bottom: foul aft, scraped clean forward where the tarrers work (and patches cleared round each scraper).
+  // (A wet-tar coat by the bow is supported, `tar: [{x, y, r}]`, but on this coarse grid it reads as a cut-out; left off.)
   scene.add(
     buildFouling(brig, {
       foulTo: -0.7,
-      tar: [
-        { x: pot.x - 2.1, y: 0.9, r: 0.95 },
-        { x: pot.x - 1.5, y: 1.2, r: 0.7 },
-      ],
+      tar: [],
       clean: SCRAPERS.map((s) => ({ x: s.x + 0.4, y: (s.lo + s.hi) / 2, r: 0.85 })),
     }),
   );
