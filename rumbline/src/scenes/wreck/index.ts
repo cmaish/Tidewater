@@ -121,6 +121,14 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   pickables.push(ground);
   const sea = buildSea(shared, L.rig.fx, { y: SEA_Y, bed: h, surf: 1.0, caustics: 1.15, swell: 0.03, chop: 1.15, deepAt: 2.3, absorb: [0.8, 0.2, 0.13], shallow: [0.08, 0.55, 0.55], deep: [0.015, 0.12, 0.36] });
   sea.group.name = 'sea';
+  {
+    // Work around the kit's shore foam: its wash edge can dip below zero where the swell's phase and the noise both run
+    // low, and smoothstep(0.4·edge, edge, depth) with edge < 0 turns the whole surface white there (scattered "flakes"
+    // of foam drifting over deep water). Keep the edge positive.
+    const m = sea.surface.material as THREE.ShaderMaterial;
+    const bad = 'float edge = 0.02 + 0.03 * n2 + 0.025 * sin(uTime * 0.7 + n1 * 4.0);';
+    if (m.fragmentShader.includes(bad)) m.fragmentShader = m.fragmentShader.replace(bad, bad.replace('float edge = ', 'float edge = max(0.006, ').replace(';', ');'));
+  }
   scene.add(sea.group);
   const plinth = buildPlinth(mats, { title: 'THE GILDED GULL', sub: 'salvage on the reef at sunrise', edge: h });
   plinth.group.name = 'plinth';
@@ -337,12 +345,12 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   pickables.push(...P.pickables);
 
   // --- the cook by the fire, and the salvage master on the shore with his glass -------------------------------------------
-  const seatX = camp.fire.x - 0.75;
-  const seatZ = camp.fire.z + 0.1;
+  const seatX = camp.fire.x - 1.04;
+  const seatZ = camp.fire.z - 0.06;
   const crate = new Props(ctx, 51).crate(seatX, h(seatX, seatZ) - 0.02, seatZ, { w: 0.46, h: 0.4, d: 0.38, ry: 0.2 });
   const crateG = crate.build();
   scene.add(crateG);
-  const cook = folk.figure(find(tavernFolk, (s) => s.dress === undefined && s.apron !== undefined, 20), seatX, h(seatX, seatZ) + 0.38 - pose.SEAT, seatZ, Math.PI / 2 + 0.1);
+  const cook = folk.figure(find(tavernFolk, (s) => s.dress === undefined && s.apron !== undefined, 20), seatX, h(seatX, seatZ) + 0.38 - pose.SEAT, seatZ, Math.atan2(camp.fire.x - seatX, camp.fire.z - seatZ));
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.07, 10).translate(0, 0.0, 0), new THREE.MeshStandardMaterial({ color: 0x9a9a96, roughness: 0.4, metalness: 0.7 }));
   cup.castShadow = true;
   const cupHolder = new THREE.Group();
@@ -566,8 +574,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
           const p = V();
           sm.skeleton.bones[k].getWorldPosition(p);
           rc.set(p.clone().add(V(0, 0.4, 0)), V(0, -1, 0));
-          const hit = rc.intersectObjects(targets, false)[0];
-          r.push(hit ? (p.y - 0.08 - hit.point.y).toFixed(3) + '@' + (hit.object.name || hit.object.type) : 'none');
+          const hits = rc.intersectObjects(targets, false).slice(0, 3);
+          r.push(hits.map((hit) => (p.y - 0.08 - hit.point.y).toFixed(3) + '@' + (hit.object.name || hit.object.parent?.name || 'm') + ':' + ((hit.object as THREE.Mesh).material as THREE.Material).type.slice(4, 12) + ':' + (hit.object as THREE.Mesh).geometry.attributes.position.count).join('|') || 'none');
         }
         out.push(r.join(' '));
       });

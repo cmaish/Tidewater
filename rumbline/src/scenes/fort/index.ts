@@ -68,7 +68,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   });
   scene.add(ground);
   pickables.push(ground);
-  const sea = buildSea(shared, L.rig.fx, { y: 0, bed: h, surf: 1.2, swell: 1.1, chop: 1.0, shallow: [0.1, 0.42, 0.42], deep: [0.03, 0.11, 0.24] });
+  const sea = buildSea(shared, L.rig.fx, { y: 0, bed: h, surf: 1.2, swell: 1.1, chop: 1.0, shallow: [0.1, 0.42, 0.42], deep: [0.03, 0.11, 0.24], deepAt: 1.8 });
   scene.add(sea.group);
   const plinth = buildPlinth(mats, { title: 'FORT SALTPETRE', sub: 'the evening gun · Lantern Cove · an original archipelago', edge: h });
   scene.add(plinth.group);

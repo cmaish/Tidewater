@@ -177,9 +177,9 @@ export function buildCamp(P: Props): Camp {
   P.anchor(tarp.x - 1.6, tarp.y, tarp.z + 0.6, { lying: true, ry: 0.4, s: 0.55 });
   // pewter plates in a stack
   for (let i = 0; i < 4; i++) P.iron.add(new THREE.CylinderGeometry(0.11, 0.09, 0.012, 14), M(tarp.x + 0.35, tarp.y + 0.04 + i * 0.013, tarp.z + 0.55, 0, (i - 2) * 0.03), { color: 0x9a9890 });
-  // the salvagers' own things: a water keg, a bucket, a coil, oars against the palm
+  // the salvagers' own things: a water keg, a bucket, a coil of line, sacks
   P.keg(6.75, h(6.75, 3.75), 3.75, { ry: 0.4 });
-  P.bucket(4.75, h(4.75, 5.15), 5.15);
+  P.bucket(5.3, h(5.3, 4.62), 4.62);
   P.coil(6.85, h(6.85, 4.95), 4.95, { r: 0.26 });
   P.sack(7.25, h(7.25, 4.3), 4.3, { ry: 0.6 });
   P.sack(7.05, h(7.05, 4.62), 4.62, { ry: 2.1, s: 0.85 });
