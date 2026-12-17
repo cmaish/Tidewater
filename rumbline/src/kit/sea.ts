@@ -195,7 +195,7 @@ void main() {
   float n2 = height(vWorld.xz * 1.7 + 5.0, 0.55, vec2(-0.03, 0.02));
   float n3 = height(vWorld.xz * 2.3 + 1.3, 0.9, vec2(0.025, 0.03));
   // the edge of the wash: a thin bright line that breathes in and out with the swell
-  float edge = 0.02 + 0.03 * n2 + 0.025 * sin(uTime * 0.7 + n1 * 4.0);
+  float edge = max(0.006, 0.02 + 0.03 * n2 + 0.025 * sin(uTime * 0.7 + n1 * 4.0));
   float shore = 1.0 - smoothstep(edge * 0.4, edge, depth0);
   // thin lines of spent foam running up the shallows, and a fine lace of bubbles near the edge
   float wash = 0.5 + 0.5 * sin(depth0 * 26.0 - uTime * 1.6 + n1 * 4.0);

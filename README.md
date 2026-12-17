@@ -257,6 +257,36 @@ lights, fog, smoke, halos, papel picado, instruments, calaca figures) comes from
 (`common/figure/`) are skinned calacas with a sculpted skull and hinged jaw, jointed bone hands, and tailored
 clothes and hats that follow the pose.
 
+## Rumbline (a second diorama set on the same engine)
+
+`rumbline/` is a third PWA: **Rumbline**, six tiny models of an invented pirate archipelago, in the same
+tilt-shift style as Ánimas. Every island, ship, sign, flag and sailor is original.
+
+| # | Scene | What is on the table |
+|---|-------|----------------------|
+| 1 | **The Gilded Gull** (`#wreck`) | salvage on the reef at sunrise: a small galleon broken on the coral with her gilded gull figurehead, a yard rigged as a derrick swinging a chest up into the salvagers' boat, their camp on a sandbar cay with what the reef gave back laid out on a tarpaulin, tide pools with crabs, surf on the outer reef, gulls, morning mist |
+| 2 | **Careen Cove** (`#careen`) | a brig hauled down on her side in a horseshoe cove, her weedy bottom turned to the sun while the crew scrape and tar it; heaving tackles to the palms, her guns and stores on the beach under a sailcloth awning, the cook's fire, a lookout on the rocky point |
+| 3 | **Tallow Point** (`#shipyard`) | a new sloop on the slipway at noon: the hull half-planked on its keel blocks inside scaffolding, the yard at work (pit saw, adze, carver, caulkers, auger, capstan, steam box, tar pot), the workshop and smithy under the palms, the timber yard, and the last sloop the yard built being painted at the jetty |
+| 4 | **The Barnacle & Bell** (`#stilts`, the default) | a tavern on stilts over a turquoise lagoon in the golden afternoon: drinkers on the deck, a fiddler by the bell, the landlady sweeping, a man fishing, a child jumping off the net-maker's hut, the cook at the hearth, a market raft, a jolly boat rowing in, children in a canoe, a sloop at anchor |
+| 5 | **Fort Saltpetre** (`#fort`) | the evening gun on the old headland at sunset: a coral-stone bastion with a palisaded breach and a fig growing out of it, the garrison lowering the flag as a gun crew fires the evening gun, surf on the rocks, a crescent of town roofs and a jetty, a brig and a sloop at anchor with their first lanterns lit, canoes paddling home |
+| 6 | **Lantern Creek** (`#mangrove`) | smugglers in the mangroves by moonlight: a jolly boat unloaded hand to hand into a cave under a limestone bluff, lanterns over stacked kegs, a lookout signalling a dark-sailed sloop, fireflies and a heron |
+
+```sh
+npm run rumbline          # dev server (also on your LAN)
+npm run rumbline:build    # typecheck + production build with service worker into dist-rumbline/
+npm run rumbline:preview  # serve dist-rumbline/
+npm run rumbline:artifact # one self-contained HTML file: dist-rumbline-artifact/rumbline.html
+npm run rumbline:icons    # redraw rumbline/public/icons/ (Playwright Chromium)
+```
+
+The controls are the same as Ánimas. Rumbline reuses the whole engine (`animas/src/`: the render pipeline,
+diorama, interface, plinth, sky and the figure system), which takes its scene list and name from an `AppConfig`;
+`rumbline/src/main.ts` passes its own. Its pirate kit lives in `rumbline/src/kit/`: lighting presets by
+time of day, a shallow tropical sea with caustics, surf and swell, islands and rocks, palms and other greenery,
+ships from a canoe to a galleon (planked hulls, rigging, sails, flags, wrecks), props, gulls, crabs and chickens.
+The figures are the same skinned rig as the calacas, dressed as people: hats, coats, sashes, beards, peg legs,
+hooks, parrots and cutlasses. Two address-only workbenches show the kit (`#kit`) and the crew (`#crew`).
+
 ## Layout
 
 ```
@@ -272,7 +302,8 @@ src/
   ui/       HUD, title, menu, letter, end card, debug overlay
   app/      boot, play loop, finale
   tilt/     the tilt-the-table prototype
-animas/     the Ánimas diorama (its own PWA: index.html, public/, src/)
+animas/     the Ánimas diorama and the shared diorama engine (its own PWA: index.html, public/, src/)
+rumbline/   the Rumbline diorama (its own PWA, on the Ánimas engine)
 scripts/    solver CLI, texture painter, icon generator, screenshot script, artifact inliner
 docs/       solver report
 ```

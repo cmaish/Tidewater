@@ -50,7 +50,7 @@ export interface ShipOptions {
   masts?: boolean;
   /** Rides the swell (default true unless a wreck or half-built). */
   float?: boolean;
-  /** Roll in radians (positive heels to port, +z, down). */
+  /** Roll in radians: positive lays her over toward -z (masts lean to -z, the +z side and keel lift toward +z). */
   heel?: number;
   /** Weed and barnacles on the bottom (0 clean … 1 foul; a wreck defaults to 1). */
   fouled?: number;

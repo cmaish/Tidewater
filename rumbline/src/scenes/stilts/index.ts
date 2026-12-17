@@ -43,9 +43,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const sea = buildSea(shared, L.rig.fx, {
     y: 0,
     bed: h,
-    shallow: [0.12, 0.52, 0.52],
-    deep: [0.03, 0.24, 0.36],
-    deepAt: 1.9,
+    shallow: [0.16, 0.47, 0.42],
+    deep: [0.02, 0.17, 0.3],
+    deepAt: 1.6,
     absorb: [0.4, 0.13, 0.1],
     surf: 0.2,
     caustics: 0.9,
@@ -222,7 +222,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     parts,
     pickables,
     view: { target: new THREE.Vector3(0.4, 1.5, -0.4), azimuth: 0.38, polar: 1.02, distance: 35 },
-    look: { ...L.look, exposure: (L.look.exposure ?? 1) * 1.2 },
+    // a warmer, later light than the kit's golden hour: honeyed highlights over a deepening lagoon
+    look: { ...L.look, exposure: (L.look.exposure ?? 1) * 1.26, highlightTint: [1.1, 0.98, 0.84], highlightAmount: 0.5, saturation: 1.2 },
     reflectionY: 0,
     hideInReflection: [sea.surface, boats.sloop.group],
   };

@@ -324,8 +324,8 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   return {
     parts,
     pickables,
-    view: { target: v(-1.2, 0.8, -2.8), azimuth: 0.4, polar: 0.98, distance: 44, minDistance: 3 },
-    look: { ...L.look, exposure: 1.7 },
+    view: { target: v(-1.2, 1.0, -2.2), azimuth: 0.4, polar: 0.74, distance: 30, minDistance: 3 },
+    look: { ...L.look, exposure: 2.35, aperture: 0.055 },
     reflectionY: sea.y,
     hideInReflection: [sea.surface],
   };
