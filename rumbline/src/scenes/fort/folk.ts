@@ -177,8 +177,8 @@ export function buildFolk(ctx: SceneContext, folk: Townsfolk, fort: Fort, town: 
       // asleep: head on his chest, slow breathing; the gun wakes him, and he settles again
       const g = gunPhase(t);
       const awake = g < 6 ? smooth(0.05, 0.25, g) * (1 - smooth(2.5, 6, g)) : 0;
-      b[B.chest].rotation.x = 0.03 * Math.sin(t * 0.9);
-      b[B.head].rotation.x = THREE.MathUtils.lerp(0.55 + 0.03 * Math.sin(t * 0.9 + 0.5), -0.1, awake);
+      b[B.chest].rotation.x = 0.16 * (1 - awake) + 0.03 * Math.sin(t * 0.9);
+      b[B.head].rotation.x = THREE.MathUtils.lerp(0.95 + 0.04 * Math.sin(t * 0.9 + 0.5), -0.1, awake);
       b[B.head].rotation.y = 0.35 * awake * Math.sin(t * 3);
       b[B.head].rotation.z = 0.15 * (1 - awake);
       f.mesh.updateMatrixWorld(true);
@@ -194,7 +194,7 @@ export function buildFolk(ctx: SceneContext, folk: Townsfolk, fort: Fort, town: 
   const canoes: Ship[] = [];
   {
     const routes = [
-      [V(5.0, 0, -3.56), V(4.6, 0, -1.0), V(3.8, 0, 2.2), V(2.4, 0, 5.0), V(0.8, 0, 6.4)],
+      [V(5.0, 0, -3.56), V(4.9, 0, -1.0), V(4.3, 0, 2.3), V(2.6, 0, 5.1), V(0.8, 0, 6.5)],
       [V(7.0, 0, -3.66), V(6.2, 0, -1.2), V(4.6, 0, 1.4), V(2.0, 0, 3.8), V(-0.8, 0, 5.4)],
     ];
     // the round: in (60 s), resting on the sand (14), backing off (6), turning (6), out (54), turning at sea (6)

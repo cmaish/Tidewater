@@ -250,7 +250,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const halos = new Halos(shared, 10);
   scene.add(halos.mesh);
   L.rig.point('boiler', works.fireAt.clone().add(V(0, 0.3, 0.25)), 0xff8a40, 2.2, 1, { flicker: flame(1.7), distance: 3.5 });
-  halos.add(works.fireAt.clone().add(V(0, 0.1, 0)), [1, 0.5, 0.2], 0.45, 0.8, flame(1.7));
+  halos.add(works.fireAt.clone().add(V(0, 0.1, 0)), [1, 0.5, 0.2], 0.28, 0.5, flame(1.7));
   shed.light(L.rig, halos);
   P.light(L.rig, halos, { shadows: 0 });
 

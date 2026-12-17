@@ -279,8 +279,8 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
           b[B.head].rotation.x = 0.25 * br;
           b[B.spine].rotation.z = 0.12 * br;
           if (br > 0.02) {
-            reach(f, 'L', V(0.13, 1.56, 0.02).lerp(V(0.25, 0.9, 0.05), 1 - br), { elbow: V(1, 0.1, 0), roll: 0.2 });
-            reach(f, 'R', V(-0.13, 1.56, 0.02).lerp(V(-0.25, 0.9, 0.05), 1 - br), { elbow: V(-1, 0.1, 0), roll: -0.2 });
+            reach(f, 'L', V(0.15, 1.65, 0.0).lerp(V(0.25, 0.9, 0.05), 1 - br), { elbow: V(1, 0.7, -0.1), roll: 0.2 });
+            reach(f, 'R', V(-0.15, 1.65, 0.0).lerp(V(-0.25, 0.9, 0.05), 1 - br), { elbow: V(-1, 0.7, -0.1), roll: -0.2 });
           }
         }
       }
@@ -313,8 +313,8 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
         b[B.head].rotation.y = -0.8 * br;
         b[B.spine].rotation.z = -0.1 * br;
         if (br > 0.02) {
-          reach(f, 'L', V(0.13, 1.56, 0.02).lerp(V(0.25, 0.9, 0.05), 1 - br), { elbow: V(1, 0.1, 0), roll: 0.2 });
-          reach(f, 'R', V(-0.13, 1.56, 0.02).lerp(V(-0.25, 0.9, 0.05), 1 - br), { elbow: V(-1, 0.1, 0), roll: -0.2 });
+          reach(f, 'L', V(0.15, 1.65, 0.0).lerp(V(0.25, 0.9, 0.05), 1 - br), { elbow: V(1, 0.7, -0.1), roll: 0.2 });
+          reach(f, 'R', V(-0.15, 1.65, 0.0).lerp(V(-0.25, 0.9, 0.05), 1 - br), { elbow: V(-1, 0.7, -0.1), roll: -0.2 });
         } else {
           b[B.armL].rotation.z = 0.08;
           b[B.armR].rotation.z = -0.08;

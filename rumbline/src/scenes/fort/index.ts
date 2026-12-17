@@ -119,6 +119,14 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     const s = 0.35 + ((k * 0.37) % 1) * 0.5;
     rocks.push({ x, y: h(x, z) - 0.3 * s, z, r: s, sy: 0.45 + ((k * 0.21) % 0.35), ry: k * 1.7, kind: k % 3 === 0 ? 'coral' : 'granite', seed: 500 + k });
   }
+  // the sea paints a sheet of surf over anything just under its surface: rocks either stand clear of it or lie deep
+  for (const r of rocks) {
+    const top = r.y + r.r * (r.sy ?? 1);
+    if (top > -0.5 && top < 0.14) {
+      if (r.z > 0.5 && r.x > 1.0) r.y -= top + 0.55;
+      else r.y += 0.14 - top + 0.05 * ((r.seed ?? 0) % 3);
+    }
+  }
   const rockMesh = buildRocks(rocks, 0);
   scene.add(rockMesh);
   pickables.push(rockMesh);

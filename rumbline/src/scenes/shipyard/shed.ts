@@ -341,7 +341,7 @@ export function buildShed(mats: Materials): Shed {
     chimney,
     light(rig, halos) {
       rig.point('forge', coals.clone().add(V(0, 0.25, 0.2)), 0xff7a30, 2.4, 1, { flicker: flame(2.1), distance: 4.5 });
-      halos.add(coals.clone().add(V(0, 0.05, 0)), [1, 0.45, 0.15], 0.5, 0.7, flame(2.1));
+      halos.add(coals.clone().add(V(0, 0.05, 0)), [1, 0.45, 0.15], 0.32, 0.45, flame(2.1));
     },
     update(t) {
       const k = pump(t);
