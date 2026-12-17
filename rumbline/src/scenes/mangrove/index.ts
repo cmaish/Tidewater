@@ -20,7 +20,7 @@ import { buildFolk, chainLayout, lightSignal } from './folk';
 import { buildLanding, buildPlatform } from './landing';
 import { fireflies, heron } from './life';
 import { buildMangroves, type MangroveSpec } from './mangroves';
-import { BLUFF_TOP, CAVE, LANDING, creekness, h } from './terrain';
+import { BLUFF_TOP, CAVE, h } from './terrain';
 
 /**
  * Lantern Creek (#mangrove): smugglers in the mangroves by moonlight. A dark creek winds from a moonlit lagoon,
@@ -133,7 +133,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     [9.0, -3.7],
     [0.2, -2.9, 3.0],
   ];
-  const trees: MangroveSpec[] = [{ x: LOOKOUT_TREE.x, z: LOOKOUT_TREE.z, height: 5.6, crown: 1.5, spread: 1.7, lean: [0.2, -0.15], seed: 900 }];
+  // the lookout's tree keeps its sloop side clear for his platform
+  const lookRy = Math.atan2(7.1 - LOOKOUT_TREE.x, -7.9 - LOOKOUT_TREE.z);
+  const clear = Math.atan2(Math.cos(lookRy), Math.sin(lookRy));
+  const trees: MangroveSpec[] = [{ x: LOOKOUT_TREE.x, z: LOOKOUT_TREE.z, height: 5.6, crown: 1.5, spread: 1.7, lean: [0.2, -0.15], seed: 900, clear, clearBelow: 5.4 }];
   spots.forEach(([x, z, ht], i) => {
     const p = snap(x, z, -0.04, 1.3, 0.16);
     trees.push({ x: p.x, z: p.z, height: ht ?? 2.8 + ((i * 0.37) % 1.2), seed: 300 + i * 13 });
@@ -223,7 +226,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const cave = buildCave(P);
   scene.add(cave.roof);
   pickables.push(cave.roof);
-  const landing = buildLanding(P);
+  buildLanding(P);
   const chain = chainLayout(boatFloor);
   // the kegs still in the boat, and the one on the stack's front the chain's kegs end on
   const kp = chain.meet[0];
@@ -239,9 +242,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   P.keg(st.x, st.y - 0.19, st.z, { lying: true, ry: chain.stackYaw });
   // the lookout's platform, among the branches of the tall tree on the far bank
   const fork = mg.forks[0];
-  const lookRy = Math.atan2(7.1 - fork.x, -7.9 - fork.z);
-  const deck = v(fork.x - 0.15, 3.05, fork.z + 0.35);
-  buildPlatform(P, deck, lookRy, fork);
+  const DECK_Y = 3.05;
+  const trunkAt = v(LOOKOUT_TREE.x, 0, LOOKOUT_TREE.z).lerp(fork, Math.min(1, DECK_Y / fork.y));
+  const deck = v(trunkAt.x + Math.sin(lookRy) * 0.78, DECK_Y, trunkAt.z + Math.cos(lookRy) * 0.78);
+  buildPlatform(P, deck, lookRy, trunkAt.setY(DECK_Y + 0.6));
   const propGroup = P.build();
   propGroup.name = 'props';
   scene.add(propGroup);
@@ -254,7 +258,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     table: cave.table,
     baleFrom: cave.baleFrom,
     baleTo: cave.baleTo,
-    lookout: deck.clone().add(new THREE.Vector3(0, 0, 0.3).applyAxisAngle(v(0, 1, 0), lookRy)),
+    lookout: deck.clone().add(new THREE.Vector3(0.1, 0, 0.15).applyAxisAngle(v(0, 1, 0), lookRy)),
     lookoutRy: lookRy,
   });
   folk.group.name = 'folk';
@@ -303,7 +307,6 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   sloop.light(L.rig, halos, { intensity: 0.35 });
   lightSignal(L.rig, halos, folk);
   parts.push({ update: (t) => halos.update(t) });
-  void landing;
 
   // --- ripples: from the jolly boat as she's worked, and from the heron's feet --------------------------------------
   const rBoat = sea.ripples[0];
@@ -318,12 +321,10 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     },
   });
 
-  void LANDING;
-  void creekness;
   return {
     parts,
     pickables,
-    view: { target: v(-1.1, 0.7, -2.7), azimuth: 0.4, polar: 0.92, distance: 44, minDistance: 3 },
+    view: { target: v(-1.2, 0.8, -2.8), azimuth: 0.4, polar: 0.98, distance: 44, minDistance: 3 },
     look: { ...L.look, exposure: 1.7 },
     reflectionY: sea.y,
     hideInReflection: [sea.surface],

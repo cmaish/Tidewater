@@ -2,7 +2,7 @@ import { THREE, B, pose, reach, smooth, soldier, fisher, marketWoman, harbourChi
 import type { Fort } from './fort';
 import type { Town } from './town';
 import { gunPhase } from './gun';
-import { TOP } from './terrain';
+import { TOP, h } from './terrain';
 
 /**
  * The fort's people and the cove's: two soldiers bringing the flag down the staff at sunset (one on the halyard,
@@ -201,7 +201,8 @@ export function buildFolk(ctx: SceneContext, folk: Townsfolk, fort: Fort, town: 
     const T = 146;
     routes.forEach((pts, ci) => {
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-      const ship = buildShip(ctx, { kind: 'canoe', oars: 'none', seed: 300 + ci, hull: ci ? 0x5a3a24 : 0x6a4a2e, float: true });
+      // (rides on the water rather than in it: the sea paints surf over anything just under its surface, see the report)
+      const ship = buildShip(ctx, { kind: 'canoe', oars: 'none', seed: 300 + ci, hull: ci ? 0x5a3a24 : 0x6a4a2e, float: false });
       const S = 0.82;
       ship.group.scale.setScalar(S);
       scene.add(ship.group);
@@ -249,16 +250,17 @@ export function buildFolk(ctx: SceneContext, folk: Townsfolk, fort: Fort, town: 
           ry = lerpA(heading(1), heading(1) + Math.PI, smooth(140, 146, c));
         }
         const p = curve.getPointAt(Math.min(1, Math.max(0, s)));
-        ship.group.position.set(p.x, 0, p.z);
+        ship.group.position.set(p.x, ship.draft * S + 0.035, p.z);
         ship.group.rotation.y = ry;
-        ship.update(t);
+        ship.body.rotation.x = Math.sin(t * 0.9 + ci) * 0.025;
+        ship.body.rotation.z = Math.sin(t * 0.6 + ci * 2) * 0.012;
         ship.group.updateMatrixWorld(true);
         figs.forEach((f, k) => {
           const seat = ship.body.localToWorld(V(seats[k] * 1.05, 0.14, 0));
           f.mesh.position.set(seat.x, seat.y + 0.02 - pose.SEAT, seat.z);
           f.mesh.rotation.y = ry + Math.PI / 2;
           f.rest();
-          pose.sit(f, { knee: 1.75, splay: 0.32, lean: 0.12 });
+          pose.sit(f, { knee: 0.9, splay: 0.28, lean: 0.12 });
           f.mesh.updateMatrixWorld(true);
           const side = (k === 0) !== (ci === 1) ? 1 : -1;
           const ph = t * 3.6 + k * 0.4 + ci * 1.3;
@@ -300,19 +302,17 @@ export function buildFolk(ctx: SceneContext, folk: Townsfolk, fort: Fort, town: 
     canoes.push(c);
     c.group.updateMatrixWorld(true);
     const bow = c.body.localToWorld(V(2.25, 0.2, 0));
-    const hp = V(sx + 0.05, town.slipwayY(-7.05), -7.05);
-    const f = folk.figure(fisher(70), hp.x, hp.y, hp.z, 0.04);
+    const hp = V(sx + 0.75, 0, -7.0);
+    const f = folk.figure(fisher(70), hp.x, h(hp.x, hp.z) + 0.01, hp.z, Math.atan2(bow.x - hp.x, bow.z - hp.z));
     const painter = line();
     const tail = line();
     parts.push((t) => {
       f.rest();
       f.mesh.updateMatrixWorld(true);
-      const from = toFig(f, bow);
-      const to = V(0.05, 0.3, -1.1);
-      pose.haul(f, t, from, to);
+      // the rope comes up from the bow to the hands at the waist, and trails behind on the stones
+      pose.haul(f, t, V(0, 0.9, 1.2), V(0, 0.85, -1.0));
       f.mesh.updateMatrixWorld(true);
-      // the rope runs from the canoe's bow to his hands and trails on the stones behind him
-      const hands = toW(f, V(0, 1.0, 0.33));
+      const hands = toW(f, V(0, 0.9, 0.34));
       painter(bow, hands);
       tail(hands, toW(f, V(0.08, 0.04, -0.9)));
     });

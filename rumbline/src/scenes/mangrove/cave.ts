@@ -111,7 +111,7 @@ function buildRoof(): THREE.Mesh {
 }
 
 /** A bale of contraband cloth or tobacco, wrapped in sacking and roped twice round. */
-export function bale(cloth: Batch, rope: Batch, m: THREE.Matrix4, color: THREE.ColorRepresentation = 0x9a8460, w = 0.62, hh = 0.36, d = 0.42): void {
+export function bale(cloth: Batch, rope: Batch, m: THREE.Matrix4, color: THREE.ColorRepresentation = 0x9a8460, w = 0.62, hh = 0.32, d = 0.36): void {
   cloth.add(new RoundedBoxGeometry(w, hh, d, 2, 0.09).translate(0, hh / 2, 0), m, { color });
   for (const s of [-0.28, 0.28]) rope.add(new RoundedBoxGeometry(0.04, hh + 0.02, d + 0.02, 1, 0.015).translate(s * w, hh / 2, 0), m, { color: 0x6a5a40 });
 }
@@ -162,14 +162,14 @@ export function buildCave(P: Props): Cave {
   P.chest(-3.0, F + 0.5, -7.05, { ry: 0.1, color: 0x3a2a1e });
 
   // --- bales: a pile at the back right, and a few left on the landing for the carrier
-  const baleTo = new THREE.Vector3(-2.35, F + 0.36, -6.2);
-  const baleFrom = new THREE.Vector3(-2.2, 0.72 + 0.36, -2.6);
+  const baleTo = new THREE.Vector3(-2.35, F + 0.32, -6.2);
+  const baleFrom = new THREE.Vector3(-2.2, 0.72 + 0.32, -2.6);
   const bales: [number, number, number, number, number][] = [
     [-2.35, F, -6.2, 0, 1],
     [baleTo.x, baleTo.y, baleTo.z, 0, 2],
     [-1.95, F, -6.7, 0.1, 0],
     [-1.92, F, -5.95, 0.4, 0],
-    [-2.0, F + 0.36, -6.6, 0.2, 2],
+    [-2.0, F + 0.32, -6.6, 0.2, 2],
     [baleFrom.x, 0.72, baleFrom.z, 0, 0],
     [baleFrom.x, baleFrom.y, baleFrom.z, 0, 1],
     [baleFrom.x + 0.1, 0.72, baleFrom.z - 0.5, 0.3, 2],

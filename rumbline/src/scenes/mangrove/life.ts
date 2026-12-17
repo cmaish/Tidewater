@@ -113,7 +113,7 @@ export function fireflies(shared: SharedUniforms, spots: { c: THREE.Vector3; r: 
   halos.mesh.name = 'fireflies';
   return {
     mesh: halos.mesh,
-    update(t: number, dt: number) {
+    update(t: number) {
       for (const fl of flies) {
         p.set(fl.c.x + Math.sin(t * fl.f[0] + fl.ph[0]) * fl.ax, fl.c.y + Math.sin(t * fl.f[2] + fl.ph[2]) * fl.ay, fl.c.z + Math.cos(t * fl.f[1] + fl.ph[1]) * fl.az);
         const u = ((t + fl.offset) % fl.period) / fl.period;
@@ -121,7 +121,6 @@ export function fireflies(shared: SharedUniforms, spots: { c: THREE.Vector3; r: 
         halos.set(fl.i, p, 0.04 + flash * 0.75);
       }
       halos.update(t);
-      void dt;
     },
   };
 }

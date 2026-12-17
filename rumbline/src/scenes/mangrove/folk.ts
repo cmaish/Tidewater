@@ -158,8 +158,8 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
     const f = folk.figure(st, 0, 0, 0, 0);
     const baleMesh = (() => {
       const b = new Batch();
-      b.add(new RoundedBoxGeometry(0.42, 0.36, 0.62, 2, 0.09), null, { color: 0x5e5038 });
-      for (const s of [-0.28, 0.28]) b.add(new RoundedBoxGeometry(0.44, 0.38, 0.04, 1, 0.015).translate(0, 0, s * 0.62), null, { color: 0x5a4a34 });
+      b.add(new RoundedBoxGeometry(0.36, 0.32, 0.62, 2, 0.08), null, { color: 0x5e5038 });
+      for (const s of [-0.28, 0.28]) b.add(new RoundedBoxGeometry(0.38, 0.34, 0.04, 1, 0.015).translate(0, 0, s * 0.62), null, { color: 0x5a4a34 });
       const m = b.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), true, true);
       m.name = 'bale';
       return m;
@@ -202,10 +202,10 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
         loaded = phase === 0 ? u > 0.62 : u < 0.38;
         const reaching = phase === 0 ? u > 0.18 && u <= 0.62 : u >= 0.38 && u < 0.82;
         if (reaching) {
-          pileC.copy(phase === 0 ? o.baleFrom : o.baleTo).add(v(0, 0.18, 0));
+          pileC.copy(phase === 0 ? o.baleFrom : o.baleTo).add(v(0, 0.16, 0));
           f.mesh.updateMatrixWorld(true);
           const lp = f.mesh.worldToLocal(pileC.clone());
-          const sh = v(-0.13, 1.6, 0.05);
+          const sh = v(-0.24, 1.62, 0.02);
           const k = lp.clone().lerp(sh, lift);
           stoop(f, k.y, k.z);
           reach(f, 'L', k.clone().add(v(0.22, 0.02, -0.05)), { elbow: v(0.9, -0.5, -0.3) });
@@ -228,14 +228,20 @@ export function buildFolk(scene: THREE.Scene, o: FolkOptions): Folk {
       }
       baleMesh.visible = loaded;
       if (loaded) {
-        const sc = pose.shoulderLoad(f, 'R', 0.2, t);
+        const sc = pose.shoulderLoad(f, 'R', 0.17, t);
         f.mesh.updateMatrixWorld(true);
         const chest = f.bones[B.chest];
-        shoulder.copy(sc);
+        // out on the point of the shoulder, clear of the head
+        shoulder.copy(sc).add(v(-0.16, -0.025, 0));
         chest.localToWorld(shoulder);
         chest.getWorldQuaternion(chestQ);
         baleMesh.position.copy(shoulder);
         baleMesh.quaternion.copy(chestQ);
+        // the hand over the bale's outer top edge, steadying it
+        baleMesh.updateMatrixWorld(true);
+        const grip = f.mesh.worldToLocal(baleMesh.localToWorld(v(-0.2, 0.16, 0.06)));
+        reach(f, 'R', grip, { elbow: v(-1, 0.2, 0.1), roll: 0.3 });
+        f.hold('R', 0.5);
       }
     });
   }

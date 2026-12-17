@@ -19,6 +19,9 @@ export interface MangroveSpec {
   /** Lean of the trunk, in plan. */
   lean?: [number, number];
   seed?: number;
+  /** Keep one side clear of branches and leaves below `clearBelow` (for a lookout's platform): its bearing, atan2(dz, dx). */
+  clear?: number;
+  clearBelow?: number;
 }
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -90,8 +93,6 @@ export function buildMangroves(shared: SharedUniforms, trees: MangroveSpec[], gr
 
   trees.forEach((t, ti) => {
     const r = rng(t.seed ?? 100 + ti * 37);
-    const gy = ground(t.x, t.z);
-    const base = Math.max(gy, seaY - 0.2);
     const crownH = t.crown ?? 1.1 + r() * 0.5;
     const spread = t.spread ?? 1.1 + r() * 0.6;
     const height = t.height ?? 3.0 + r() * 1.2;
@@ -141,9 +142,11 @@ export function buildMangroves(shared: SharedUniforms, trees: MangroveSpec[], gr
     forks.push(top.clone());
     const clumps: THREE.Vector3[] = [];
     const nb = 3 + Math.floor(r() * 3);
+    const inClear = (a: number) => t.clear !== undefined && Math.abs(Math.atan2(Math.sin(a - t.clear), Math.cos(a - t.clear))) < 1.0;
     for (let b = 0; b < nb; b++) {
       const a = (b / nb) * Math.PI * 2 + r();
       const reach = 0.7 + r() * 0.9;
+      if (inClear(a)) continue;
       const from = trunk.getPointAt(0.65 + r() * 0.3);
       const to = v(top.x + Math.cos(a) * reach, seaY + height * (0.72 + r() * 0.2), top.z + Math.sin(a) * reach);
       const bend = from.clone().lerp(to, 0.5).add(v(0, 0.25, 0));
@@ -169,6 +172,7 @@ export function buildMangroves(shared: SharedUniforms, trees: MangroveSpec[], gr
         const vv = Math.acos(1 - r() * 1.25);
         const d = v(Math.sin(vv) * Math.cos(u), Math.cos(vv) * 0.62, Math.sin(vv) * Math.sin(u));
         const p = c.clone().addScaledVector(d, cr * (0.7 + r() * 0.35));
+        if (t.clear !== undefined && p.y < (t.clearBelow ?? 0) && inClear(Math.atan2(p.z - t.z, p.x - t.x))) continue;
         const lit = 0.55 + d.y * 0.45;
         const ph = ti * 3.1 + k * 0.13;
         leaves.add(leafG, M(p.x, p.y, p.z, u + Math.PI / 2 + (r() - 0.5), -vv * 0.7 - 0.35, (r() - 0.5) * 0.9, 0.8 + r() * 0.3), {
@@ -177,7 +181,6 @@ export function buildMangroves(shared: SharedUniforms, trees: MangroveSpec[], gr
         });
       }
     }
-    void base;
   });
 
   const group = new THREE.Group();

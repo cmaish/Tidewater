@@ -301,7 +301,8 @@ export function buildCrew(mats: Materials, w: Works, shed: Shed, hull: HullFrame
       b[B.shinL].rotation.x = 1.0 * bend;
       b[B.shinR].rotation.x = 0.85 * bend;
       const Rh = V(-0.2, 0.86, 0.2).lerp(V(-0.08, 0.72, 0.42 + 0.08 * jab), bend);
-      const tip = F.clone().add(V(0, 0.05 + 0.25 * (1 - bend), -0.1 * jab));
+      // standing, the poker rests on the sand by his foot; bent, it goes in under the boiler among the brands
+      const tip = V(-0.32, 0.02, 0.5).lerp(F.clone().add(V(0, 0.04, -0.12 * jab)), smooth(0.2, 0.8, bend));
       aim(poker, Rh, tip);
       reach(f, 'R', Rh, { elbow: V(-0.6, -0.6, -0.4), roll: 0.1 });
       reach(f, 'L', V(0.14, 0.95, 0.12).lerp(V(0.12, 0.6, 0.3), bend), { elbow: V(0.8, -0.4, -0.3) });

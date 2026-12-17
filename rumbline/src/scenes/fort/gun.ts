@@ -150,10 +150,10 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
     return folk.figure(style, p.x, p.y, p.z, o.at.ry + ryLocal);
   };
   const gunner = place(soldier(21), -0.82, -0.55, Math.PI / 2);
-  const loader = place(soldier(22), 0.55, 0.0, -Math.PI / 2);
+  const loader = place(soldier(22), 0.5, 0.0, -Math.PI / 2);
   const mate = place(soldier(23), -0.78, 0.18, Math.PI / 2);
   // the officer, at the parapet beside the gun, facing the sunset
-  const offP = gl(-0.95, 0, -2.0);
+  const offP = gl(-0.3, 0, -2.1);
   const officer = folk.figure(soldier(30, true), offP.x, offP.y, offP.z, -1.2);
 
   const cyc = gunPhase;
@@ -236,7 +236,7 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
       const fl = flinch(u);
       if (hl > 0.01) {
         f.mesh.rotation.y = o.at.ry + THREE.MathUtils.lerp(-Math.PI / 2, -0.15, hl);
-        f.mesh.position.copy(gl(THREE.MathUtils.lerp(0.55, 0.72, hl), 0, THREE.MathUtils.lerp(0.0, -0.45, hl)));
+        f.mesh.position.copy(gl(THREE.MathUtils.lerp(0.5, 0.72, hl), 0, THREE.MathUtils.lerp(0.0, -0.45, hl)));
         f.mesh.updateMatrixWorld(true);
         const from = toFig(f, rings[0]);
         const to = V(-0.1, 0.5, -1.2);
@@ -245,14 +245,14 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
       } else {
         const rr = ramming(u);
         f.mesh.rotation.y = o.at.ry - Math.PI / 2;
-        f.mesh.position.copy(gl(THREE.MathUtils.lerp(0.55, 0.5, rr), 0, THREE.MathUtils.lerp(0.0, 0.22, rr)));
+        f.mesh.position.copy(gl(THREE.MathUtils.lerp(0.5, 0.45, rr), 0, THREE.MathUtils.lerp(0.0, 0.22, rr)));
         f.mesh.updateMatrixWorld(true);
         rope(ropes[0], rings[0], rings[0], false);
         pose.idle(f, t, 2);
         const b = f.bones;
         if (r > 0.01) {
           const stroke = 0.5 + 0.5 * Math.sin((u - 3) * 2.6);
-          const depth = 0.2 + 0.55 * stroke;
+          const depth = 0.25 + 0.35 * stroke;
           b[B.spine].rotation.x = 0.55 * r;
           b[B.chest].rotation.x = 0.3 * r;
           b[B.head].rotation.x = -0.35 * r;
@@ -265,8 +265,8 @@ export function buildEveningGun(o: { mats: Materials; shared: SharedUniforms; ri
           const end = gl(0, AXIS + 0.02, MZ - rec - depth + 1.8);
           aimAlong(rammer, end, head, 'y');
           // rammer staff is along y from `end` to `head`; the hands grip it near the muzzle
-          const h1 = gl(0, AXIS, MZ - rec - depth + 0.5);
-          const h2 = gl(0, AXIS, MZ - rec - depth + 0.85);
+          const h1 = gl(0, AXIS, MZ - rec - depth + 0.68);
+          const h2 = gl(0, AXIS, MZ - rec - depth + 0.95);
           reach(f, 'R', toFig(f, h1), { elbow: V(-0.6, -0.6, -0.4), roll: -0.3 });
           reach(f, 'L', toFig(f, h2), { elbow: V(0.6, -0.6, -0.4), roll: 0.3 });
           f.hold('L');

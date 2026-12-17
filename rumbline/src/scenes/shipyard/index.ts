@@ -269,8 +269,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   return {
     parts,
     pickables,
-    view: { target: V(-0.3, 1.4, 0.5), azimuth: -0.3, polar: 1.04, distance: 29 },
-    look: L.look,
+    view: { target: V(-0.5, 1.5, 1.2), azimuth: -0.32, polar: 1.08, distance: 27 },
+    // the sand is pale and the noon sun high: a touch more exposure than the kit's noon
+    look: { ...L.look, exposure: (L.look.exposure ?? 0.62) * 1.1 },
     reflectionY: 0,
     hideInReflection: [sea.surface],
   };

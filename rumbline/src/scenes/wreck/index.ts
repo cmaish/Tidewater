@@ -300,7 +300,7 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   // --- the cay: palms, sea-grape, beach grass; the camp ---------------------------------------------------------------
   const green = new Greenery(shared, [-0.7, 0.3], 0.8);
   green.palm(2.25, h(2.25, 3.45), 3.45, { height: 5.4, lean: [-1.9, -0.5], fronds: 12, dead: 3, seed: 4 });
-  green.palm(6.5, h(6.5, 3.05), 3.05, { height: 6.6, lean: [0.4, -0.7], fronds: 13, dead: 4, seed: 9 });
+  green.palm(4.67, h(4.67, 2.5), 2.5, { height: 6.6, lean: [0.4, -0.7], fronds: 13, dead: 4, seed: 9 });
   green.palm(3.3, h(3.3, 5.0), 5.0, { height: 3.2, lean: [0.3, 0.6], fronds: 10, dead: 1, coconuts: false, seed: 15 });
   green.seaGrape(7.6, h(7.6, 4.2), 4.2, { size: 0.9 });
   green.seaGrape(1.7, h(1.7, 4.3), 4.3, { size: 0.6 });
@@ -426,17 +426,17 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     wader.bones[B.thighR].rotation.x = 0.12;
     wader.bones[B.head].rotation.x = 0.4;
     wader.mesh.updateMatrixWorld(true);
-    // the far end, under the water ahead of him
-    const endL = V(0.15, -0.05 - 0.12 * press + 0.25 * (1 - out) * (1 - press), 1.15 + 0.55 * out);
-    const sh = V(0, 1.28, 0.12);
-    const d = endL.clone().sub(sh).normalize();
-    const gL = sh.clone().addScaledVector(d, 0.48).add(V(0.06, -0.05, 0));
-    const gR = sh.clone().addScaledVector(d, 0.12).add(V(-0.12, -0.16, 0));
+    // the far end, under the water ahead of him; both hands on the one shaft in front of his belly
+    const endL = V(0.2, 0.05 - 0.12 * press + 0.3 * (1 - out) * (1 - press), 1.5 + 0.7 * out);
+    const grip = V(0, 1.22, 0.36);
+    const d = endL.clone().sub(grip).normalize();
+    const gR = grip.clone().addScaledVector(d, -0.16);
+    const gL = grip.clone().addScaledVector(d, 0.16);
     reach(wader, 'L', gL, { elbow: V(0.7, -0.7, -0.3), roll: 0.3 });
     reach(wader, 'R', gR, { elbow: V(-0.7, -0.7, -0.3), roll: -0.3 });
     wader.hold('L');
     wader.hold('R');
-    const butt = wader.mesh.localToWorld(gR.clone().addScaledVector(d, -0.35));
+    const butt = wader.mesh.localToWorld(gR.clone().addScaledVector(d, -0.12));
     const end = wader.mesh.localToWorld(endL.clone());
     aimAlong(pole, butt, end, 'y');
     pole.scale.set(1, butt.distanceTo(end) / 2.47, 1);
@@ -537,9 +537,43 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   camp.light(L.rig, halos);
   P.light(L.rig, halos, { shadows: 0 });
   parts.push({ update: (t) => halos.update(t) });
-  // the coral (and the reef flat's rock) glow a little where the low sun catches it through the water
   void fbm2;
   void CAY;
+  // DEBUG-REMOVE: gap under each figure's soles (sole = ankle - 0.08), by a ray down onto whatever is below
+  {
+    const W = window as unknown as { __wreck?: Record<string, unknown> };
+    W.__wreck = W.__wreck ?? {};
+    W.__wreck.feet = () => {
+      scene.updateMatrixWorld(true);
+      const rc = new THREE.Raycaster();
+      const targets: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh && o.visible && o.layers.isEnabled(0)) {
+          let p: THREE.Object3D | null = o;
+          let fig = false;
+          while (p) { if (p === folk.group) fig = true; p = p.parent; }
+          if (!fig) targets.push(o);
+        }
+      });
+      const out: string[] = [];
+      scene.traverse((o) => {
+        const sm = o as THREE.SkinnedMesh;
+        if (!sm.isSkinnedMesh) return;
+        const g = V();
+        sm.getWorldPosition(g);
+        const r: string[] = [g.x.toFixed(2) + ',' + g.z.toFixed(2)];
+        for (const k of [B.footL, B.footR]) {
+          const p = V();
+          sm.skeleton.bones[k].getWorldPosition(p);
+          rc.set(p.clone().add(V(0, 0.4, 0)), V(0, -1, 0));
+          const hit = rc.intersectObjects(targets, false)[0];
+          r.push(hit ? (p.y - 0.08 - hit.point.y).toFixed(3) + '@' + (hit.object.name || hit.object.type) : 'none');
+        }
+        out.push(r.join(' '));
+      });
+      return out;
+    };
+  }
 
   return {
     parts,

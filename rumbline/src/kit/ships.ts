@@ -861,9 +861,10 @@ export function buildShip(ctx: { mats: Materials; shared: SharedUniforms }, o: S
       }
     }
     // the flags
-    if (!wreck && (o.flag ?? 'pirate')) {
+    const flagKind: FlagKind | null = o.flag === undefined ? 'pirate' : o.flag;
+    if (!wreck && flagKind) {
       const mi = masts.length > 1 ? 1 : 0;
-      addFlag((o.flag ?? 'pirate') as FlagKind, mastheads[mi].clone().add(V(0, 0.1, 0)), 1.6 * (L / 13) + 0.5, 1.0 * (L / 13) + 0.3, flagDir);
+      addFlag(flagKind, mastheads[mi].clone().add(V(0, 0.1, 0)), 1.6 * (L / 13) + 0.5, 1.0 * (L / 13) + 0.3, flagDir);
     }
     if (!wreck && o.pennant) addFlag('pennant', mastheads[0].clone().add(V(0, 0.08, 0)), 3.2, 0.5, flagDir);
     if (wreck && o.flag) addFlag(o.flag, mastheads[1 % mastheads.length].clone().add(V(0, -0.2, 0)), 1.3, 0.8, -1);

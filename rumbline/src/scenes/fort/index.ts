@@ -156,11 +156,17 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     const k2 = e.p.clone().addScaledVector(side, 1.3).addScaledVector(back, 1.6);
     P.shot(k2.x, TOP, k2.z, { levels: 2 });
     // stores against the magazine
-    const md = fort.magazineDoor;
-    P.barrel(md.x + 1.0, TOP, md.z - 0.3, { ry: 0.3 });
-    P.keg(md.x + 1.45, TOP, md.z - 0.15, { ry: 1.0 });
-    P.crate(md.x + 1.2, TOP, md.z + 0.35, { ry: 0.2, w: 0.5, h: 0.35, d: 0.4 });
-    P.bucket(md.x - 0.2, TOP, md.z + 0.2);
+    const my = fort.magazineYaw;
+    const along = V(Math.cos(my), 0, -Math.sin(my));
+    const out = V(Math.sin(my), 0, Math.cos(my));
+    const wall = fort.magazineDoor.clone().addScaledVector(out, -0.6);
+    const at = (u: number, o: number) => wall.clone().addScaledVector(along, u).addScaledVector(out, o);
+    let q = at(0.95, 0.3);
+    P.barrel(q.x, TOP, q.z, { ry: 0.3 });
+    q = at(1.32, 0.26);
+    P.keg(q.x, TOP, q.z, { ry: 1.0 });
+    q = at(0.62, 0.55);
+    P.bucket(q.x, TOP, q.z);
   }
   // the palisade's spare timbers by the breach, and a gabion of stones waiting to be laid
   {
@@ -200,9 +206,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     P.spar(n0.x, n0.y, n0.z, { len: 1.6, r: 0.035, rz: Math.PI / 2 });
     P.spar(n1.x, n1.y, n1.z, { len: 1.6, r: 0.035, rz: Math.PI / 2 });
     P.hangNet(n0.clone().setY(n0.y + 1.5), n1.clone().setY(n1.y + 1.5), 1.1, 0.25);
-    P.netPile(sx + 1.0, h(sx + 1.0, -6.4), -6.4, { ry: 0.6 });
+    P.netPile(sx + 1.25, h(sx + 1.25, -5.85), -5.85, { ry: 0.6 });
     P.oar(sx - 0.9, h(sx - 0.9, -6.7) + 0.05, -6.7, { ry: 1.2, pitch: 0.05 });
-    P.barrel(sx + 1.4, h(sx + 1.4, -6.9), -6.9);
+    P.barrel(8.15, h(8.15, -5.75), -5.75);
     // a lit lantern at a door
     const d = town.doors[2];
     P.lantern(d.p.x + 0.5, d.p.y + 1.25, d.p.z - 0.4, { lit: true, hang: true, intensity: 1.6 });
