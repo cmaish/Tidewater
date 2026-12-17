@@ -1,6 +1,5 @@
 import type { Diorama } from './diorama';
 import type { SceneInfo } from './scene';
-import { SCENES } from './scenes';
 
 const ICONS = {
   orbit: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M17.5 8.6 20 8l-.4 2.6"/><circle cx="12" cy="12" r="1.6"/></svg>',
@@ -55,8 +54,9 @@ export function buildUI(d: Diorama, ui: HTMLDivElement): UI {
   };
 
   const go = (step: number) => {
-    const i = SCENES.findIndex((s) => s.id === d.current?.id);
-    const next = SCENES[(i + step + SCENES.length) % SCENES.length];
+    const listed = d.app.scenes.filter((s) => !s.hidden);
+    const i = listed.findIndex((s) => s.id === d.current?.id);
+    const next = listed[(i + step + listed.length) % listed.length];
     location.hash = next.id;
   };
 
@@ -84,7 +84,7 @@ export function buildUI(d: Diorama, ui: HTMLDivElement): UI {
   list.className = 'scenes';
   list.setAttribute('aria-label', 'Scenes');
   list.hidden = true;
-  list.innerHTML = SCENES.map((s, i) => `<a href="#${s.id}" data-id="${s.id}"><b>${i + 1}</b><span><strong>${s.title}</strong><em>${s.subtitle}</em></span></a>`).join('');
+  list.innerHTML = d.app.scenes.filter((s) => !s.hidden).map((s, i) => `<a href="#${s.id}" data-id="${s.id}"><b>${i + 1}</b><span><strong>${s.title}</strong><em>${s.subtitle}</em></span></a>`).join('');
   ui.appendChild(list);
   const toggleList = (open = list.hidden) => {
     list.hidden = !open;
@@ -198,7 +198,7 @@ export function buildUI(d: Diorama, ui: HTMLDivElement): UI {
     show(info) {
       h1.textContent = info.title;
       sub.textContent = info.subtitle;
-      document.title = `${info.title} · Ánimas`;
+      document.title = `${info.title} · ${d.app.name}`;
       for (const a of list.querySelectorAll('a')) a.setAttribute('aria-current', String(a.dataset.id === info.id));
       requestAnimationFrame(() => {
         veilEl.style.transition = 'opacity 1.6s ease';

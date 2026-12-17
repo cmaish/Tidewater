@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Materials } from './materials';
 import { Pipeline, defaultLook, type Quality } from './pipeline';
 import type { SceneContext, SceneInfo, Updatable } from './scene';
-import { DEFAULT_SCENE, SCENES } from './scenes';
+import type { AppConfig } from './app';
 import { loadSurfaces, type Surface, type SurfaceMaps } from './textures';
 import { buildUI, type UI } from './ui';
 
@@ -76,25 +76,28 @@ export class Diorama {
   /** Features this GPU couldn't draw, switched off for every scene from then on. */
   private workarounds = new Set<Workaround>();
 
-  static async start(canvas: HTMLCanvasElement, ui: HTMLDivElement): Promise<Diorama> {
-    const d = new Diorama(canvas);
+  static async start(canvas: HTMLCanvasElement, ui: HTMLDivElement, app: AppConfig): Promise<Diorama> {
+    const d = new Diorama(canvas, app);
     d.ui = buildUI(d, ui);
     (window as unknown as { __animas: Diorama }).__animas = d;
-    await d.open(Diorama.sceneFromHash());
+    await d.open(d.sceneFromHash());
     d.start();
     window.addEventListener('hashchange', () => {
-      const id = Diorama.sceneFromHash();
+      const id = d.sceneFromHash();
       if (id !== d.current?.id) void d.open(id);
     });
     return d;
   }
 
-  static sceneFromHash(): string {
+  sceneFromHash(): string {
     const id = location.hash.replace(/^#/, '');
-    return SCENES.some((s) => s.id === id) ? id : DEFAULT_SCENE;
+    return this.app.scenes.some((s) => s.id === id) ? id : this.app.defaultScene;
   }
 
-  constructor(readonly canvas: HTMLCanvasElement) {
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    readonly app: AppConfig,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
     if (!this.renderer.capabilities.isWebGL2) throw new Error('WebGL 2 is not available');
     this.renderer.shadowMap.enabled = true;
@@ -143,7 +146,7 @@ export class Diorama {
         q.reflScale = Math.min(q.reflScale, 0.35);
       }
       this.resize();
-      const id = this.current?.id ?? Diorama.sceneFromHash();
+      const id = this.current?.id ?? this.sceneFromHash();
       this.current = null;
       void this.open(id);
     });
@@ -172,7 +175,8 @@ export class Diorama {
   }
 
   private async load(id: string): Promise<void> {
-    const info = SCENES.find((s) => s.id === id) ?? SCENES.find((s) => s.id === DEFAULT_SCENE)!;
+    const scenes = this.app.scenes;
+    const info = scenes.find((s) => s.id === id) ?? scenes.find((s) => s.id === this.app.defaultScene) ?? scenes[0];
     if (this.current?.id === info.id) return;
     this.ui?.veil(info.veil);
     // Let the veil paint before the (blocking) build.

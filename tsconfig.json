@@ -27,8 +27,10 @@
     "src",
     "scripts",
     "animas/src",
+    "rumbline/src",
     "vite.config.ts",
     "vitest.config.ts",
-    "vite.animas.config.ts"
+    "vite.animas.config.ts",
+    "vite.rumbline.config.ts"
   ]
 }

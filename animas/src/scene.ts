@@ -54,5 +54,7 @@ export interface SceneInfo {
   subtitle: string;
   /** Shown while it builds. */
   veil: string;
+  /** Reachable only by its address (a workbench, a showroom): left out of the arrows and the list. */
+  hidden?: boolean;
   load(): Promise<SceneBuilder>;
 }

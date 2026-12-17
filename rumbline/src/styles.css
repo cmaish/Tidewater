@@ -1,0 +1,5 @@
+/* Rumbline wears the shared diorama interface, in doubloon gold and sea-glass instead of marigold pink. */
+:root {
+  --accent: #f0b54a;
+  --glass: rgba(10, 20, 26, 0.46);
+}

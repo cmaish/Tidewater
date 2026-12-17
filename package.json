@@ -21,7 +21,12 @@
     "animas:build": "tsc --noEmit && vite build --config vite.animas.config.ts",
     "animas:preview": "vite preview --config vite.animas.config.ts --host",
     "animas:artifact": "vite build --config vite.animas.config.ts --mode artifact && node scripts/inline-artifact.mjs dist-animas-artifact dist-animas-artifact/animas.html",
-    "animas:icons": "node scripts/animas-icons.mjs"
+    "animas:icons": "node scripts/animas-icons.mjs",
+    "rumbline": "vite --config vite.rumbline.config.ts --host",
+    "rumbline:build": "tsc --noEmit && vite build --config vite.rumbline.config.ts",
+    "rumbline:preview": "vite preview --config vite.rumbline.config.ts --host",
+    "rumbline:artifact": "vite build --config vite.rumbline.config.ts --mode artifact && node scripts/inline-artifact.mjs dist-rumbline-artifact dist-rumbline-artifact/rumbline.html",
+    "rumbline:icons": "node scripts/rumbline-icons.mjs"
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.0",

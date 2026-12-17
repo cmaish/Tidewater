@@ -7,12 +7,13 @@ import * as THREE from 'three';
 import { registerSW } from 'virtual:pwa-register';
 import { Diorama } from './diorama';
 import { installSafeLighting } from './safelight';
+import { DEFAULT_SCENE, SCENES } from './scenes';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
 
 installSafeLighting();
-Diorama.start(canvas, ui).catch((e: unknown) => {
+Diorama.start(canvas, ui, { name: 'Ánimas', scenes: SCENES, defaultScene: DEFAULT_SCENE }).catch((e: unknown) => {
   console.error(e);
   ui.innerHTML = `<div class="fail"><h1>Ánimas</h1><p>This model needs WebGL 2, which this browser could not start.</p><p class="small">${String(e instanceof Error ? e.message : e)}</p></div>`;
 });
