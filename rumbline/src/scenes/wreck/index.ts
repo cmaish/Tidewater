@@ -345,8 +345,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   pickables.push(...P.pickables);
 
   // --- the cook by the fire, and the salvage master on the shore with his glass -------------------------------------------
-  const seatX = camp.fire.x - 1.04;
-  const seatZ = camp.fire.z - 0.06;
+  // up on the cay's flat top, an arm's length back from the ring, facing the fire
+  const seatX = 4.66;
+  const seatZ = 4.91;
   const crate = new Props(ctx, 51).crate(seatX, h(seatX, seatZ) - 0.02, seatZ, { w: 0.46, h: 0.4, d: 0.38, ry: 0.2 });
   const crateG = crate.build();
   scene.add(crateG);
@@ -360,6 +361,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     cook.rest();
     pose.sit(cook, { knee: 1.45, splay: 0.2, lean: 0.12 });
     pose.drink(cook, t + 2, 'R', { sitting: true, every: 7 });
+    // the sand falls away a little under his right foot: drop that knee to keep the sole on it
+    cook.bones[B.thighR].rotation.x += 0.16;
+    cook.bones[B.shinR].rotation.x -= 0.16;
     const u = ((t + 2) % 7) / 7;
     keepUpright(cupHolder, -1.2 * smooth(0.1, 0.18, u) * smooth(0.5, 0.4, u), 0);
     cook.bones[B.head].rotation.y = 0.25 * Math.sin(t * 0.21);
@@ -547,41 +551,6 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   parts.push({ update: (t) => halos.update(t) });
   void fbm2;
   void CAY;
-  // DEBUG-REMOVE: gap under each figure's soles (sole = ankle - 0.08), by a ray down onto whatever is below
-  {
-    const W = window as unknown as { __wreck?: Record<string, unknown> };
-    W.__wreck = W.__wreck ?? {};
-    W.__wreck.feet = () => {
-      scene.updateMatrixWorld(true);
-      const rc = new THREE.Raycaster();
-      const targets: THREE.Object3D[] = [];
-      scene.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh && o.visible && o.layers.isEnabled(0)) {
-          let p: THREE.Object3D | null = o;
-          let fig = false;
-          while (p) { if (p === folk.group) fig = true; p = p.parent; }
-          if (!fig) targets.push(o);
-        }
-      });
-      const out: string[] = [];
-      scene.traverse((o) => {
-        const sm = o as THREE.SkinnedMesh;
-        if (!sm.isSkinnedMesh) return;
-        const g = V();
-        sm.getWorldPosition(g);
-        const r: string[] = [g.x.toFixed(2) + ',' + g.z.toFixed(2)];
-        for (const k of [B.footL, B.footR]) {
-          const p = V();
-          sm.skeleton.bones[k].getWorldPosition(p);
-          rc.set(p.clone().add(V(0, 0.4, 0)), V(0, -1, 0));
-          const hits = rc.intersectObjects(targets, false).slice(0, 3);
-          r.push(hits.map((hit) => (p.y - 0.08 - hit.point.y).toFixed(3) + '@' + (hit.object.name || hit.object.parent?.name || 'm') + ':' + ((hit.object as THREE.Mesh).material as THREE.Material).type.slice(4, 12) + ':' + (hit.object as THREE.Mesh).geometry.attributes.position.count).join('|') || 'none');
-        }
-        out.push(r.join(' '));
-      });
-      return out;
-    };
-  }
 
   return {
     parts,

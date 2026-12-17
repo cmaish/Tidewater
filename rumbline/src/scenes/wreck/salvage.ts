@@ -283,7 +283,7 @@ export function buildSalvage(ctx: SceneContext, wreck: Ship, sea: Sea, folk: Tow
 
   // --- the figures ---------------------------------------------------------------------------------------------------
   // the hauler on deck, aft of the pole, facing forward along the fall
-  const haulerB = V(-1.75, 0, -0.55);
+  const haulerB = V(-1.75, 0, -0.82);
   haulerB.y = deck(haulerB.x, haulerB.z);
   const haulerW = Wv(haulerB);
   const hauler = folk.figure(find(sailor, (s) => s.hat === 'bandana' && s.rolled === true && s.peg === undefined, 30), haulerW.x, haulerW.y, haulerW.z, Math.atan2(e.x, e.z));
@@ -325,6 +325,47 @@ export function buildSalvage(ctx: SceneContext, wreck: Ship, sea: Sea, folk: Tow
   const bowX = 1.2;
   const bowman = folk.figure(find(smuggler, (s) => s.hat === 'headscarf' || s.hat === 'bandana', 90), bowX, boatDeck(bowX), 0.05, Math.PI);
   boat.body.add(bowman.mesh);
+  // a stretcher for the oarsman's feet: an inclined board his soles slide up as his legs straighten through the drive
+  const ankleAt = (t: number) => {
+    rower.rest();
+    pose.row(rower, t, { rate: 1.3 });
+    rower.mesh.updateMatrix();
+    boat.group.updateMatrixWorld(true);
+    const p = V();
+    rower.bones[B.footL].getWorldPosition(p);
+    return rower.mesh.worldToLocal(p);
+  };
+  const ank0 = ankleAt(0);
+  const ank1 = ankleAt(Math.PI / 1.3);
+  const incline = Math.atan2(ank1.y - ank0.y, ank1.z - ank0.z);
+  {
+    const along = V(0, Math.sin(incline), Math.cos(incline));
+    const normal = V(0, Math.cos(incline), -Math.sin(incline));
+    // the sole under the ankle, the foot tipped to lie along the board
+    const off = V(0, -0.08 * Math.cos(incline), 0.08 * Math.sin(incline));
+    const mid = ank0.clone().add(ank1).multiplyScalar(0.5).add(off).addScaledVector(along, 0.04).addScaledVector(normal, -0.014).setX(0);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a5038, roughness: 0.85 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.028, ank0.distanceTo(ank1) + 0.34), wood);
+    board.position.copy(mid);
+    board.rotation.x = -incline;
+    // the chock under its raised end, down to the bottom boards
+    const hi = mid.clone().addScaledVector(along, (ank0.distanceTo(ank1) + 0.34) / 2 - 0.05).addScaledVector(normal, -0.014);
+    const st = new THREE.Group();
+    st.add(board);
+    st.position.copy(rower.mesh.position);
+    st.quaternion.copy(rower.mesh.quaternion);
+    st.scale.copy(rower.mesh.scale);
+    const hiB = hi.clone().applyMatrix4(rower.mesh.matrix);
+    const ch = Math.max(0.02, (hiB.y - boatDeck(hiB.x)) / rower.mesh.scale.y);
+    const chock = new THREE.Mesh(new THREE.BoxGeometry(0.42, ch, 0.05), wood);
+    chock.position.set(hi.x, hi.y - ch / 2, hi.z);
+    st.add(chock);
+    for (const m of [board, chock]) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+    boat.body.add(st);
+  }
   const hookPole = boathook(2.6);
   scene.add(hookPole);
   // where the bowman's boathook bites: the wreck's side, in her channels
@@ -408,6 +449,12 @@ export function buildSalvage(ctx: SceneContext, wreck: Ship, sea: Sea, folk: Tow
       // the oarsman, holding her in place with short, easy strokes
       rower.rest();
       const hs = pose.row(rower, t * 0.55, { rate: 1.3 });
+      // his feet flat on the stretcher
+      for (const [fk, tk, sk] of [[B.footL, B.thighL, B.shinL], [B.footR, B.thighR, B.shinR]] as const) {
+        const fb = rower.bones[fk];
+        fb.userData.posed = true;
+        fb.rotation.set(-incline - (rower.bones[tk].rotation.x + rower.bones[sk].rotation.x), 0, 0);
+      }
       rower.mesh.updateMatrixWorld(true);
       const hR = rower.mesh.localToWorld(hs.R.clone());
       const hL = rower.mesh.localToWorld(hs.L.clone());
@@ -445,6 +492,5 @@ export function buildSalvage(ctx: SceneContext, wreck: Ship, sea: Sea, folk: Tow
     },
   });
 
-  (window as unknown as { __wreck?: unknown }).__wreck = { tip0: tip0.toArray(), tip2: tip2.toArray(), boat: boat.group.position.toArray(), heel: heelW.toArray(), jury: juryTop.toArray(), phi2, bedY, hauler: haulerW.toArray(), coiler: coilerW.toArray() };
   return { parts, pickables, perches, boat };
 }
