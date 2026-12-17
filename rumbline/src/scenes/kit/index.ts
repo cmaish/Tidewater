@@ -87,7 +87,9 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
     const z = 6.4 + Math.sin(a) * rr;
     coralList.push({ x, y: h(x, z) - 0.03, z, kind: kinds[i % 5], s: 0.8 + (i % 3) * 0.3 });
   }
-  scene.add(buildCoral(coralList));
+  const coral = buildCoral(coralList);
+  coral.name = 'coral';
+  scene.add(coral);
 
   // --- the garden: palms, bananas, sea-grape, shrubs, grass, a vine up a post -----------------------------------------
   const green = new Greenery(shared, [0.8, 0.5]);
@@ -214,6 +216,20 @@ export async function build(ctx: SceneContext): Promise<SceneBuild> {
   const cn = buildShip(ctx, { kind: 'canoe' });
   place(cn, 6.2, h(6.2, -0.7) + 0.2, -0.7, -0.2);
   for (const s of ships) parts.push(s);
+  scene.add(gulls.build());
+  // names, for the cost table (window.__animas.scene.children)
+  ground.name = 'ground';
+  sea.group.name = 'sea';
+  plinth.group.name = 'plinth';
+  rocks.name = 'rocks';
+  greenery.name = 'greenery';
+  propGroup.name = 'props';
+  pq.group.name = 'parrot';
+  gt.group.name = 'goat';
+  hens.group.name = 'chickens';
+  crabs.mesh.name = 'crabs';
+  gulls.group.name = 'gulls';
+  ships.forEach((s, i) => (s.group.name = `ship:${s.kind}${i}`));
 
   // --- the lights ------------------------------------------------------------------------------------------------------
   const halos = new Halos(shared, 24);

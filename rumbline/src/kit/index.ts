@@ -9,3 +9,4 @@ export { Props, lamp, lanternParts, cannonParts, anchorParts, type LampOptions, 
 export { Gulls, Crabs, Chickens, parrot, goat, type GullOptions, type ParrotColours } from './animals';
 export { Merge, waving, rod, rand, type WaveOpts } from './util';
 export { canvas, toTexture, normalFromHeight, sandTexture, plankTexture, sailTexture, ragTexture, flagTexture, sternTexture, netTexture, leafTexture, type FlagKind } from './paint';
+export { propTankard, propBroom, propOar, propBarrel, propCrate, propRope, propCoil, propRatlines, aimAlong, keepUpright } from './crew';

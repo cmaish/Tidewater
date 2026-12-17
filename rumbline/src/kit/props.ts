@@ -104,7 +104,7 @@ export function anchorParts(iron: Batch, wood: Batch | null, m: THREE.Matrix4, s
     iron.add(ms(fl), m, ic);
   }
   const stock = new THREE.BoxGeometry(0.1, 0.1, 1.3).translate(0, 1.62, 0);
-  if (wood) wood.add(ms(stock), m, { color: 0x5a4430, uv: 2 });
+  if (wood) wood.add(ms(stock), m, { color: 0x5a4430, uv: 0.7 });
   else iron.add(ms(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).rotateX(Math.PI / 2).translate(0, 1.62, 0)), m, ic);
 }
 

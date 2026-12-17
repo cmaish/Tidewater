@@ -418,6 +418,7 @@ export function buildShip(ctx: { mats: Materials; shared: SharedUniforms }, o: S
   const flags = new Map<FlagKind, Merge>();
   const lanterns: THREE.Vector3[] = [];
   const mastheads: THREE.Vector3[] = [];
+  let ragMesh: THREE.Mesh | null = null;
   const sparC = age(new THREE.Color(0x8a6a44));
   const tarC = 0x1a1510;
   const hempC = 0x8a7a5a;
@@ -937,7 +938,6 @@ export function buildShip(ctx: { mats: Materials; shared: SharedUniforms }, o: S
     sailM.add(g, new THREE.Matrix4().compose(mid, q, V(1, 1, 1)), { color: sailCol.clone().multiplyScalar(0.92) });
   }
 
-  let ragMesh: THREE.Mesh | null = null;
   function rag(a: THREE.Vector3, b: THREE.Vector3, drop: number) {
     const g = new THREE.PlaneGeometry(1, 1, 8, 6);
     const pos = g.attributes.position as THREE.BufferAttribute;
