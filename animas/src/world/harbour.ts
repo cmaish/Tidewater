@@ -288,6 +288,56 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water, sign
   rope.add(tubeAlong(catenary(new THREE.Vector3(x0 - 0.5, 0.45, 5.75), new THREE.Vector3(x0 + 0.15, deckY + 0.25, 6.2), 0.25, 10), 0.016, 4), null, { color: 0x9a8a6a });
   rope.add(tubeAlong(catenary(new THREE.Vector3(x0 - 0.5, 0.42, 2.05), new THREE.Vector3(x0 + 0.15, deckY + 0.25, 2.3), 0.22, 10), 0.016, 4), null, { color: 0x9a8a6a });
 
+  // --- A second skiff, older and smaller, tied up at the foot of the harbour steps --------------------------------
+  // Blue above a tarred bottom, the paint gone chalky; a tarpaulin bundled in the bow, oars along a thwart, a bailer.
+  const skiff = new THREE.Group();
+  const skiffHull = boatHull({ below: 0x2c2a26, body: 0x2f4f78, top: 0xcdb98e, transom: 0x2a4668 });
+  const skOut = new THREE.Mesh(skiffHull, outside.material);
+  skOut.castShadow = true;
+  skOut.receiveShadow = true;
+  const skIn = new THREE.Mesh(skiffHull, inside.material);
+  skIn.receiveShadow = true;
+  skiff.add(skOut, skIn);
+  {
+    const sf = new Batch();
+    sf.add(new THREE.BoxGeometry(1.0, 0.05, BL * 0.66), M(0, -0.22, -0.1), { uv: 2.2, swapTop: true, color: 0x6a5844 });
+    for (const sz of [-0.85, 0.45]) sf.add(new THREE.BoxGeometry(1.25 - Math.abs(sz) * 0.25, 0.05, 0.2), M(0, 0.12, sz), { uv: 2, color: 0x7a6650 });
+    const st: THREE.Vector3[][] = [[], []];
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 20;
+      const [hw, top] = hullAt(u);
+      st[0].push(new THREE.Vector3(-hw - 0.02, top + 0.01, (u - 0.5) * BL));
+      st[1].push(new THREE.Vector3(hw + 0.02, top + 0.01, (u - 0.5) * BL));
+    }
+    for (const line of st) sf.add(tubeAlong(line, 0.035, 5), null, { color: 0x2a2018 });
+    // the tarpaulin, bundled and lashed in the bow
+    // (tiny uv scale: the planks texture reads as a flat sample, so the canvas isn't grained like wood)
+    sf.add(new THREE.SphereGeometry(0.34, 12, 8).scale(1.25, 0.45, 1.4), M(0.02, 0.02, 1.15, 0.3), { uv: 0.02, color: 0x6f6a52 });
+    for (const dz of [0.98, 1.32]) sf.add(new THREE.TorusGeometry(0.33, 0.012, 4, 16).scale(1.25, 0.5, 1), M(0.02, 0.03, dz), { uv: 0.02, color: 0x4a3e2c });
+    // oars laid along the starboard thwart ends, blades aft
+    for (const dx of [0.36, 0.44]) {
+      sf.add(new THREE.CylinderGeometry(0.022, 0.022, 2.3, 6).rotateX(Math.PI / 2), M(dx, 0.2, -0.2, 0.02), { color: 0x8a7454 });
+      sf.add(new THREE.BoxGeometry(0.14, 0.018, 0.5), M(dx + 0.03, 0.2, -1.35, 0.02), { color: 0x8a7454 });
+    }
+    // a bailer and a coil of line in the bottom
+    sf.add(new THREE.CylinderGeometry(0.1, 0.08, 0.14, 10), M(-0.3, -0.13, -0.5), { color: 0x6a6a64 });
+    for (let k = 0; k < 4; k++) sf.add(new THREE.TorusGeometry(0.14 - k * 0.01, 0.016, 4, 14).rotateX(Math.PI / 2), M(-0.25, -0.18 + k * 0.025, 0.1), { color: 0x9a8a6a });
+    // a ring bolt in the stem for the painter
+    sf.add(new THREE.TorusGeometry(0.04, 0.01, 4, 10), M(0, 0.5, 1.88, Math.PI / 2), { color: 0x2a2420 });
+    skiff.add(sf.mesh(boatFit.material as THREE.Material, true, true));
+  }
+  const skiffPos = new THREE.Vector3(-6.55, SEA_Y, 2.72);
+  const skiffYaw = Math.PI / 2 + 0.05;
+  skiff.position.copy(skiffPos);
+  skiff.rotation.y = skiffYaw;
+  skiff.scale.setScalar(0.85);
+  group.add(skiff);
+  pickables.push(skOut);
+  // Her painter up to the bollard at the head of the steps; a stern line to a ring on the landing.
+  rope.add(tubeAlong(catenary(new THREE.Vector3(-4.95, 0.47, 2.64), new THREE.Vector3(-6.2, QUAY_Y + 0.45, 0.62), 0.22, 12), 0.014, 4), null, { color: 0x9a8a6a });
+  rope.add(tubeAlong(catenary(new THREE.Vector3(-8.2, 0.34, 2.8), new THREE.Vector3(-8.3, 0.17, 1.95), 0.08, 8), 0.014, 4), null, { color: 0x9a8a6a });
+  iron.add(new THREE.TorusGeometry(0.05, 0.012, 4, 10), M(-8.3, 0.135, 1.95, 0, Math.PI / 2, 0));
+
   // --- Meshes ------------------------------------------------------------------------------------------------------
   const meshes: [Batch, THREE.Material, boolean][] = [
     [deck, weathered(mats.surface('planks', 0x9a8670, { roughness: 1, envMapIntensity: 1.2 }), 'timber', { amount: 0.8 }), true],
@@ -308,6 +358,7 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water, sign
 
   water.ripples[1].set(boatPos.x, boatPos.z + 1.6, 0, 0.25);
   water.ripples[2].set(x0 + 0.05, 3.0, 2, 0.15);
+  water.ripples[3].set(skiffPos.x + 1.75, skiffPos.z - 0.05, 1, 0.14);
   void HALF;
   void smooth;
   return {
@@ -320,6 +371,10 @@ export function buildHarbour(mats: Materials, lights: Lights, water: Water, sign
       boat.rotation.z = Math.sin(t * 0.8 + 0.6) * 0.035;
       boat.rotation.x = Math.sin(t * 0.63) * 0.018;
       boat.rotation.y = 0.04 + Math.sin(t * 0.21) * 0.02;
+      skiff.position.y = skiffPos.y + Math.sin(t * 1.05 + 2.1) * 0.03 + Math.sin(t * 1.9) * 0.01;
+      skiff.rotation.x = Math.sin(t * 0.9 + 1.3) * 0.03;
+      skiff.rotation.z = Math.sin(t * 0.7) * 0.015;
+      skiff.rotation.y = skiffYaw + Math.sin(t * 0.18 + 0.7) * 0.025;
       const f = lights.level.boat ?? 1;
       void f;
     },
@@ -334,16 +389,17 @@ export function hullAt(s: number): [number, number] {
 }
 
 /** A clinker-ish skiff: stations from stern transom to a sharp bow, painted by height. */
-export function boatHull(): THREE.BufferGeometry {
+export function boatHull(paint: { below?: number; body?: number; top?: number; transom?: number } = {}): THREE.BufferGeometry {
   const BL = 4.0;
   const NS = 32;
   const NT = 10;
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const red = new THREE.Color(0x7a2420);
-  const teal = new THREE.Color(0x2f6c70);
-  const cream = new THREE.Color(0xd9cfb8);
+  const red = new THREE.Color(paint.below ?? 0x7a2420);
+  const teal = new THREE.Color(paint.body ?? 0x2f6c70);
+  const cream = new THREE.Color(paint.top ?? 0xd9cfb8);
+  const tr = new THREE.Color(paint.transom ?? 0x336b70);
   for (let i = 0; i <= NS; i++) {
     const s = i / NS;
     const [hw, top] = hullAt(s);
@@ -377,10 +433,10 @@ export function boatHull(): THREE.BufferGeometry {
   const base = pos.length / 3;
   const [hw0, top0] = hullAt(0);
   pos.push(0, top0 - 0.1, -BL / 2);
-  col.push(0.2, 0.42, 0.44);
+  col.push(tr.r, tr.g, tr.b);
   for (let j = 0; j <= NT * 2; j++) {
     pos.push(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2]);
-    col.push(0.2, 0.42, 0.44);
+    col.push(tr.r, tr.g, tr.b);
   }
   for (let j = 0; j < NT * 2; j++) idx.push(base, base + 2 + j, base + 1 + j);
   void hw0;

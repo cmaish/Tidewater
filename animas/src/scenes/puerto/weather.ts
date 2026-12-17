@@ -54,8 +54,8 @@ const BODY: Record<Weathering, { color: string; rough?: string; metal?: string; 
       float wxDrop = uWxRust - vWxPos.y;
       float wxRustOn = step(0.001, uWxRust) * step(0.0, wxDrop) * (1.0 - smoothstep(0.0, 2.6, wxDrop));
       float wxRunR = wxNoise(vec3((vWxPos.x - vWxPos.z) * 13.0, vWxPos.y * 0.5, 4.2));
-      float wxRustRun = smoothstep(0.55, 0.85, wxRunR) * wxRustOn * (0.55 + 0.45 * wxNoise(vWxPos * 3.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.2, 0.09) * (0.7 + 0.3 * wxN), wxRustRun * 0.6 * wxA);
+      float wxRustRun = smoothstep(0.5, 0.8, wxRunR) * wxRustOn * (0.55 + 0.45 * wxNoise(vWxPos * 3.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.2, 0.09) * (0.7 + 0.3 * wxN), wxRustRun * 0.85 * wxA);
     `,
     rough: /* glsl */ `roughnessFactor = mix(roughnessFactor, 0.62, wxDamp * 0.6 * wxA);`,
   },
