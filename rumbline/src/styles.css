@@ -1,0 +1,15 @@
+/* Rumbline wears the shared diorama interface, in doubloon gold and sea-glass instead of marigold pink. */
+:root {
+  --accent: #f0b54a;
+  --glass: rgba(10, 20, 26, 0.46);
+}
+
+/* the engine's pressed-button ring and notice are tinted in its own pink; re-tint them gold */
+.tools button[aria-pressed='true'] {
+  border-color: rgba(240, 181, 74, 0.72);
+  box-shadow: 0 0 14px rgba(240, 181, 74, 0.32) inset;
+}
+.note {
+  background: rgba(12, 24, 30, 0.84);
+  border-color: rgba(240, 190, 110, 0.38);
+}

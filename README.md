@@ -213,6 +213,80 @@ Any sound left unmapped stays synthesised.
 - **Saves**: `localStorage` key `tidewater:v1`. Each district stores its beat, the state it entered that beat
   in, and the moves made since, so a reload replays to exactly where you were.
 
+## Ánimas (a separate tilt-shift diorama)
+
+`animas/` is a second, standalone PWA: **Ánimas**, six tiny living models from one invented country on the Night
+of the Dead, each on its own walnut plinth with a brass plate. Everything is modelled in code, and every scene,
+name and character is original.
+
+| # | Scene | What is on the table |
+|---|-------|----------------------|
+| 1 | **Mercado del Alba** | a flower market opening at dawn: an iron-and-glass hall with sunbeams through grimy panes, stalls of marigolds and cockscomb, a flatbed truck being unloaded, a cargo tricycle, wet cobbles being washed down, a pink corner house with awnings, laundry and a cat on the roof |
+| 2 | **Palenque de la Loma** | a hillside agave distillery at sundown: blue agave rows and a harvester, a palapa still house with copper and clay stills, the smoking earth oven, a donkey at the stone mill, a loaded cart by the gate, a hammock, hens and a sleeping cat |
+| 3 | **Canal de las Flores** | painted pleasure boats on a garden canal at dusk, with a band of four and diners aboard, a food seller's canoe with a glowing brazier, ducks and lily pads, flower and vegetable plots, a footbridge hung with papel picado, fireflies |
+| 4 | **La Última Ola** | a foggy harbour (the default): an art-deco cantina in pink neon you can see into, a hotel with lit rooms, a quay of fish boxes, nets and lobster pots, two boats, an ofrenda, a sweeping lighthouse beam, calaca townsfolk |
+| 5 | **Cine Lucero** | a rainy boulevard outside a deco picture palace at the late show: a chasing marquee, wet reflections, umbrellas, an old sedan, a newspaper kiosk and phone box, a steamy café with its customers, lit flats and fire escapes |
+| 6 | **La Velación** | a candlelit vigil on a terraced hillside cemetery: a chapel and a gothic family tomb with stained glass, graves dressed with candles, bread and marigold arches, copal smoke, families keeping watch, a grandfather with his guitar |
+
+```sh
+npm run animas          # dev server, http://localhost:5173 (also on your LAN)
+npm run animas:build    # typecheck + production build with service worker into dist-animas/
+npm run animas:preview  # serve dist-animas/
+npm run animas:artifact # one self-contained HTML file: dist-animas-artifact/animas.html
+npm run animas:icons    # redraw animas/public/icons/ (Playwright Chromium)
+```
+
+**Controls.** The arrows by the title (or `←` / `→`) step through the scenes, and the grid button lists them;
+each scene has its own address (`#mercado`, `#palenque`, `#canal`, `#puerto`, `#cine`, `#velacion`) and is
+loaded only when opened. Drag to orbit, pinch or scroll to zoom. Tap anything to focus the lens on it;
+double-tap to refocus on the whole model. It drifts slowly round by itself after a few seconds idle. The buttons cycle the
+slow orbit, the lens (strong / gentle / no tilt-shift) and fullscreen; `h` hides the interface.
+`?q=low` forces the light quality tier, `?fixed` turns off adaptive resolution.
+
+**Rendering** (`animas/src/pipeline.ts`): a custom WebGL2 chain on Three.js. Physically lit HDR scene with
+soft shadows from each scene's key light (moon, sunset, dawn) and its lamps, candles and fires;
+image-based reflections from a prefiltered sky made per scene; screen-space ambient occlusion; a planar mirror pass for
+water and wet streets (refraction, absorption, wave-distorted reflection streaks, glints); a layer of volumetric
+effects (fog banks, light beams, flames, smoke, halos); scatter-as-gather bokeh depth of field for the
+tilt-shift; a bloom chain with film halation; and an AgX filmic tone map, in-focus micro-contrast, grade, vignette
+and grain. The ambient occlusion has a second, small radius for contact shadows where things meet.
+
+**Scenes** live in `animas/src/scenes/`, one folder (or file) each, registered in `scenes/index.ts`. A scene
+exports `build(ctx)` and returns its parts, the default view and its grade; shared kit (plinth, sky, water,
+lights, fog, smoke, halos, papel picado, instruments, calaca figures) comes from `animas/src/common/`. The figures
+(`common/figure/`) are skinned calacas with a sculpted skull and hinged jaw, jointed bone hands, and tailored
+clothes and hats that follow the pose.
+
+## Rumbline (a second diorama set on the same engine)
+
+`rumbline/` is a third PWA: **Rumbline**, six tiny models of an invented pirate archipelago, in the same
+tilt-shift style as Ánimas. Every island, ship, sign, flag and sailor is original.
+
+| # | Scene | What is on the table |
+|---|-------|----------------------|
+| 1 | **The Gilded Gull** (`#wreck`) | salvage on the reef at sunrise: a small galleon broken on the coral with her gilded gull figurehead, a yard rigged as a derrick swinging a chest up into the salvagers' boat, their camp on a sandbar cay with what the reef gave back laid out on a tarpaulin, tide pools with crabs, surf on the outer reef, gulls, morning mist |
+| 2 | **Careen Cove** (`#careen`) | a brig hauled down on her side in a horseshoe cove, her weedy bottom turned to the sun while the crew scrape and tar it; heaving tackles to the palms, her guns and stores on the beach under a sailcloth awning, the cook's fire, a lookout on the rocky point |
+| 3 | **Tallow Point** (`#shipyard`) | a new sloop on the slipway at noon: the hull half-planked on its keel blocks inside scaffolding, the yard at work (pit saw, adze, carver, caulkers, auger, capstan, steam box, tar pot), the workshop and smithy under the palms, the timber yard, and the last sloop the yard built being painted at the jetty |
+| 4 | **The Barnacle & Bell** (`#stilts`, the default) | a tavern on stilts over a turquoise lagoon in the golden afternoon: drinkers on the deck, a fiddler by the bell, the landlady sweeping, a man fishing, a child jumping off the net-maker's hut, the cook at the hearth, a market raft, a jolly boat rowing in, children in a canoe, a sloop at anchor |
+| 5 | **Fort Saltpetre** (`#fort`) | the evening gun on the old headland at sunset: a coral-stone bastion with a palisaded breach and a fig growing out of it, the garrison lowering the flag as a gun crew fires the evening gun, surf on the rocks, a crescent of town roofs and a jetty, a brig and a sloop at anchor with their first lanterns lit, canoes paddling home |
+| 6 | **Lantern Creek** (`#mangrove`) | smugglers in the mangroves by moonlight: a jolly boat unloaded hand to hand into a cave under a limestone bluff, lanterns over stacked kegs, a lookout signalling a dark-sailed sloop, fireflies and a heron |
+
+```sh
+npm run rumbline          # dev server (also on your LAN)
+npm run rumbline:build    # typecheck + production build with service worker into dist-rumbline/
+npm run rumbline:preview  # serve dist-rumbline/
+npm run rumbline:artifact # one self-contained HTML file: dist-rumbline-artifact/rumbline.html
+npm run rumbline:icons    # redraw rumbline/public/icons/ (Playwright Chromium)
+```
+
+The controls are the same as Ánimas. Rumbline reuses the whole engine (`animas/src/`: the render pipeline,
+diorama, interface, plinth, sky and the figure system), which takes its scene list and name from an `AppConfig`;
+`rumbline/src/main.ts` passes its own. Its pirate kit lives in `rumbline/src/kit/`: lighting presets by
+time of day, a shallow tropical sea with caustics, surf and swell, islands and rocks, palms and other greenery,
+ships from a canoe to a galleon (planked hulls, rigging, sails, flags, wrecks), props, gulls, crabs and chickens.
+The figures are the same skinned rig as the calacas, dressed as people: hats, coats, sashes, beards, peg legs,
+hooks, parrots and cutlasses. Two address-only workbenches show the kit (`#kit`) and the crew (`#crew`).
+
 ## Layout
 
 ```
@@ -228,6 +302,8 @@ src/
   ui/       HUD, title, menu, letter, end card, debug overlay
   app/      boot, play loop, finale
   tilt/     the tilt-the-table prototype
+animas/     the Ánimas diorama and the shared diorama engine (its own PWA: index.html, public/, src/)
+rumbline/   the Rumbline diorama (its own PWA, on the Ánimas engine)
 scripts/    solver CLI, texture painter, icon generator, screenshot script, artifact inliner
 docs/       solver report
 ```
