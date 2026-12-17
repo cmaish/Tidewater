@@ -27,7 +27,7 @@ export {
 export { createRig, flame, neonStutter, type Rig, type FxLights } from '../world/lights';
 export { buildWater, FX_LIGHTS_GLSL, type Water, type WaterRegion } from '../world/water';
 export { buildSky, buildEnvironment, type SkyParams } from '../world/sky';
-export { makeFigure, sitThighs, B, type Style, type Figure } from '../world/people';
+export { makeFigure, sitThighs, reach, hangOn, B, type Style, type Figure } from '../world/people';
 export { Flames, Marigolds, PAPEL_COLORS, papelPicado, festoon } from '../world/fiesta';
 export { lampPost } from '../world/harbour';
 export { buildPlinth, cutFaces, type PlinthOptions } from './plinth';

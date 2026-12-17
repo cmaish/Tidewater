@@ -1,7 +1,7 @@
 import { Batch, Flames, M, Marigolds, THREE, boxUp, catenary, fbm2, lathe, noise2, rng, rockGeometry, tubeAlong, type Rig } from '../../common';
 import { rod, scaleUV, type Kit } from './kit';
 import { foamTexture, photoTexture, thatchTexture } from './paint';
-import { FLOOR, SITE } from './terrain';
+import { FLOOR, SITE, h } from './terrain';
 
 /**
  * The palenque: an open shed of forked posts under a deep palm-thatch roof. Along the back a brick hearth with
@@ -478,9 +478,10 @@ export function buildDistillery(kit: Kit, rig: Rig, flames: Flames): Distillery 
   group.add(mgMesh);
 
   // --- The old man's bench, outside the west end in the last of the sun.
-  const Bc = BENCH;
+  // (on the ground where it stands, the same height the old man sits down from)
+  const Bc = new THREE.Vector3(BENCH.x, h(BENCH.x, BENCH.z), BENCH.z);
   wood.add(boxUp(1.7, 0.05, 0.32), M(Bc.x, Bc.y + 0.42, Bc.z), { color: 0x8a6a4a, uv: 1.5 });
-  for (const s of [-1, 1]) wood.add(boxUp(0.06, 0.42, 0.26), M(Bc.x + s * 0.7, Bc.y, Bc.z), { color: 0x6a5038, uv: 1.5 });
+  for (const s of [-1, 1]) wood.add(boxUp(0.06, 0.46, 0.26), M(Bc.x + s * 0.7, Bc.y - 0.04, Bc.z), { color: 0x6a5038, uv: 1.5 });
   // his cane against the end
   wood.add(rod(new THREE.Vector3(Bc.x + 0.98, Bc.y, Bc.z + 0.05), new THREE.Vector3(Bc.x + 0.86, Bc.y + 0.82, Bc.z + 0.12), 0.014, 0.014, 6), null, { color: 0x4a3424 });
 

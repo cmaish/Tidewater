@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { boxUp, lathe } from '../kit';
+import { boxUp } from '../kit';
 import type { Materials } from '../materials';
 import { rng } from '../textures';
 import { FACADE_Z, PIER, QUAY_Y, SEA_Y, SIDEWALK_Y } from './layout';
@@ -10,6 +10,7 @@ import { hat } from '../common/figure/hats';
 import { bareFoot, cuff, forearmBones, hand, shinBones, shoe, SIDES, sleeve, trouserLeg, upperArmBone } from '../common/figure/limbs';
 import { FigureMaterial } from '../common/figure/material';
 import { B, REST, RIG } from '../common/figure/rig';
+import { guitarMesh } from '../common/instruments';
 import { loft, V } from '../common/figure/shapes';
 import { buildSkull } from '../common/figure/skull';
 
@@ -326,24 +327,7 @@ export function buildPeople(mats: Materials, town: Record<string, THREE.Vector3>
     group.add(crate);
     // The guitar, built standing up (body at the bottom, soundboard to +z), then laid across his lap.
     const guitar = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0xb0743a, roughness: 0.32 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x2a170c, roughness: 0.45 });
-    const body = new THREE.Mesh(lathe([[0, 0], [0.12, 0.012], [0.15, 0.09], [0.105, 0.19], [0.122, 0.28], [0.094, 0.36], [0, 0.372]], 18).scale(1, 1, 0.3), wood);
-    const rim = new THREE.Mesh(lathe([[0, 0.0], [0.121, 0.012], [0.151, 0.09], [0.106, 0.19], [0.123, 0.28], [0.095, 0.36], [0, 0.372]], 18).scale(1, 1, 0.18), dark);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.036, 14), new THREE.MeshBasicMaterial({ color: 0x080503 }));
-    hole.position.set(0, 0.255, 0.0365);
-    const rosette = new THREE.Mesh(new THREE.RingGeometry(0.037, 0.045, 18), dark);
-    rosette.position.set(0, 0.255, 0.0362);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.01), dark);
-    bridge.position.set(0, 0.11, 0.038);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.42, 0.024), dark);
-    neck.position.set(0, 0.57, 0.012);
-    const headstock = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.018), dark);
-    headstock.position.set(0, 0.825, 0.004);
-    headstock.rotation.x = -0.25;
-    const strings = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.66).translate(0, 0.44, 0.0), new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.3, metalness: 0.6, transparent: true, opacity: 0.35 }));
-    strings.position.z = 0.026;
-    guitar.add(body, rim, hole, rosette, bridge, neck, headstock, strings);
+    guitar.add(guitarMesh(1, 0xb0743a));
     const neckDir = V(0.8, 0.58, 0.16).normalize();
     const face = V(-0.12, 0.22, 0.97);
     face.addScaledVector(neckDir, -face.dot(neckDir)).normalize();

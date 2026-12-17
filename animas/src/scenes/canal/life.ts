@@ -1,6 +1,5 @@
-import { THREE, B, Batch, Halos, M, Smoke, catenary, flame, rng, sitThighs, tubeAlong, type FxLights, type Materials, type Rig, type SharedUniforms, type Townsfolk } from '../../common';
+import { THREE, B, Batch, Halos, M, Smoke, catenary, flame, rng, sitThighs, tubeAlong, type FxLights, type Materials, type Rig, type SharedUniforms, type Townsfolk, reach } from '../../common';
 import { BRIDGE_X, HALF, WY, edgeN, edgeS, ground } from './layout';
-import { reach } from '../../world/people';
 import { PADDLES, type CanalWater } from './water';
 
 /**

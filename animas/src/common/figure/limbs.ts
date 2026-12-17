@@ -130,7 +130,7 @@ export function sleeve(f: FigureBuilder, side: Side, cloth: Paint, bottom: numbe
     // A round of cloth at the elbow, on the forearm: hidden inside the sleeve when the arm is straight, it fills the
     // outside of the bend when the elbow folds, where the sleeve's skin would otherwise thin to a sharp corner.
     const e = REST[side.fore];
-    const g = blob(V(e.x + side.s * 0.004, e.y + 0.004, 0.0), 0.041, 0.042, 0.043, 8, 6);
+    const g = blob(V(e.x + side.s * 0.004, e.y + 0.004, 0.0), 0.041, 0.042, 0.043, 7, 5);
     f.add(g, null, cloth, side.fore, (_i, p, _n, s) => {
       s.ao = 0.92 - 0.2 * smooth(0.0, 0.03, p.z);
     });
@@ -180,7 +180,7 @@ export function trouserLeg(f: FigureBuilder, side: Side, cloth: Paint, hem: numb
   if (hem < k.y - 0.05) {
     // A round of cloth at the knee, on the shin: inside the leg when it is straight, the rounded knee of the
     // trousers when it bends (sitting, kneeling), so the cloth never thins to a corner over the joint.
-    const g = blob(V(x + side.s * 0.004, k.y + 0.004, 0.001), 0.053, 0.056, 0.055, 8, 6);
+    const g = blob(V(x + side.s * 0.004, k.y + 0.004, 0.001), 0.053, 0.056, 0.055, 7, 5);
     f.add(g, null, cloth, side.shin, (_i, p, _n, s) => {
       s.ao = 0.95 - 0.25 * smooth(0.0, -0.04, p.z);
     });
@@ -229,7 +229,7 @@ export function shoe(f: FigureBuilder, side: Side, leather: Paint, o: { heel?: n
   const slim = o.slim ?? 1;
   const heel = o.heel ?? 0.018;
   const m = new THREE.Matrix4().makeTranslation(a.x, 0, a.z).multiply(mirror(side.s));
-  const g = new THREE.SphereGeometry(1, 12, 7);
+  const g = new THREE.SphereGeometry(1, 10, 6);
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);

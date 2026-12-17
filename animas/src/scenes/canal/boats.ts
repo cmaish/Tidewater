@@ -1,7 +1,6 @@
-import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, tubeAlong, type Figure, type Halos, type Materials, type Rig, type SharedUniforms, type Style, type Townsfolk } from '../../common';
+import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, tubeAlong, type Figure, type Halos, type Materials, type Rig, type SharedUniforms, type Style, type Townsfolk, reach } from '../../common';
 import { LANDING, LANE_MID, LANE_MOORED, LANE_SOUTH, WY, ground } from './layout';
 import { PAPER, hullBandTexture, hullWearTexture, nameBoardTexture, type BoardPaint } from './paint';
-import { reach } from '../../world/people';
 import { addGuitar } from '../../common/instruments';
 import type { CanalWater } from './water';
 
@@ -685,7 +684,7 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     group.add(p.group);
     pickables.push(p.hull);
     const hi = lanternGlow(p, 0xffa452, 2.4, phase * 3 + 1);
-    const bm = boatman(p, { jacket: 0xf0ece0, trousers: 0x2a2a30, rolled: true, hat: 'straw', hatColor: 0xc8b078, band: 0x8a1a1a }, poleSide);
+    const bm = boatman(p, { jacket: 0xd8ccb0, trousers: 0x2a2a30, rolled: true, hat: 'straw', hatColor: 0xc8b078, band: 0x8a1a1a }, poleSide);
     const pos = new THREE.Vector3();
     const motion = (t: number) => {
       const a = (t / period) * Math.PI * 2 + phase;
@@ -717,11 +716,11 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
   // table. Each player's hands are placed on the instrument every frame: fretting, strumming, bowing, on the valves.
   {
     const p = celestina.p;
-    const charro = (jacket: number, band: number, sugar: number): Style => ({ jacket, trousers: jacket, tie: 0x9a1a1a, bowtie: true, hat: 'sombrero', hatColor: jacket === 0xd8d0c0 ? 0xd8d0c0 : 0x1a1a1a, band, studs: true, sugar });
+    const charro = (jacket: number, band: number, sugar: number): Style => ({ jacket, trousers: jacket, tie: 0x9a1a1a, bowtie: true, hat: 'sombrero', hatColor: jacket === 0x7a8494 ? 0x5a6270 : 0x1a1a1a, band, studs: true, sugar });
     const gx = 2.05;
     const guitarist = folk.figure(charro(0x161616, 0xbdbdbd, 0x1aa0c8), 0, 0, 0, 0);
     const violinist = folk.figure(charro(0x4a1022, 0xd8b050, 0xe0287a), 0, 0, 0, 0);
-    const trumpeter = folk.figure(charro(0xd8d0c0, 0xc0a040, 0x20a060), 0, 0, 0, 0);
+    const trumpeter = folk.figure(charro(0x7a8494, 0xc0a040, 0x20a060), 0, 0, 0, 0);
     const bassist = folk.figure(charro(0x1a2a4a, 0xc0c0c0, 0xff8a1e), 0, 0, 0, 0);
     place(guitarist, p.group, new THREE.Vector3(gx + 0.15, FLOOR, -0.42), -Math.PI / 2 - 0.5);
     place(violinist, p.group, new THREE.Vector3(gx + 0.35, FLOOR, 0.02), -Math.PI / 2);
@@ -786,7 +785,7 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     trumpet.rotation.set(Math.PI / 2 - 0.15, 0, 0);
     trumpeter.mesh.add(trumpet);
     // Listeners at the table.
-    const he = folk.figure({ jacket: 0xe8dcc0, trousers: 0x3a3a3a, tie: 0x8a1a2a, hat: 'fedora', hatColor: 0x3a2a1a, band: 0x1a1210 }, 0, 0, 0, 0);
+    const he = folk.figure({ jacket: 0xa8865a, trousers: 0x3a3a3a, tie: 0x8a1a2a, hat: 'fedora', hatColor: 0x3a2a1a, band: 0x1a1210 }, 0, 0, 0, 0);
     const she = folk.figure({ jacket: 0, trousers: 0, dress: 0x8a2ab0, ruffle: 0x14101a, hat: 'flowers', hatColor: 0x1e141e, sugar: 0xffd23a, scale: 0.95 }, 0, 0, 0, 0);
     seated(he, p.group, p.seats[4]);
     seated(she, p.group, p.seats[8]);

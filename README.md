@@ -221,12 +221,12 @@ name and character is original.
 
 | # | Scene | What is on the table |
 |---|-------|----------------------|
-| 1 | **Mercado del Alba** | a flower market opening at dawn: an iron-and-glass hall, stalls of marigolds and cockscomb, a flatbed truck being unloaded, pigeons, an atole stand |
-| 2 | **Palenque de la Loma** | a hillside agave distillery at sundown: blue agave rows, a palapa still house, the smoking earth oven, a donkey at the stone mill |
-| 3 | **Canal de las Flores** | painted pleasure boats on a garden canal at dusk, flower fields, a footbridge hung with papel picado, lanterns being lit |
-| 4 | **La Última Ola** | a foggy harbour: an art-deco cantina in pink neon, an ofrenda, a sweeping lighthouse beam, calaca townsfolk (the default) |
-| 5 | **Cine Lucero** | a rainy boulevard outside a deco picture palace at the late show: a glowing marquee, wet reflections, umbrellas, an old sedan |
-| 6 | **La Velación** | a candlelit vigil on a terraced hillside cemetery, with a chapel, cypresses, marigold arches and families keeping watch |
+| 1 | **Mercado del Alba** | a flower market opening at dawn: an iron-and-glass hall with sunbeams through grimy panes, stalls of marigolds and cockscomb, a flatbed truck being unloaded, a cargo tricycle, wet cobbles being washed down, a pink corner house with awnings, laundry and a cat on the roof |
+| 2 | **Palenque de la Loma** | a hillside agave distillery at sundown: blue agave rows and a harvester, a palapa still house with copper and clay stills, the smoking earth oven, a donkey at the stone mill, a loaded cart by the gate, a hammock, hens and a sleeping cat |
+| 3 | **Canal de las Flores** | painted pleasure boats on a garden canal at dusk, with a band of four and diners aboard, a food seller's canoe with a glowing brazier, ducks and lily pads, flower and vegetable plots, a footbridge hung with papel picado, fireflies |
+| 4 | **La Última Ola** | a foggy harbour (the default): an art-deco cantina in pink neon you can see into, a hotel with lit rooms, a quay of fish boxes, nets and lobster pots, two boats, an ofrenda, a sweeping lighthouse beam, calaca townsfolk |
+| 5 | **Cine Lucero** | a rainy boulevard outside a deco picture palace at the late show: a chasing marquee, wet reflections, umbrellas, an old sedan, a newspaper kiosk and phone box, a steamy café with its customers, lit flats and fire escapes |
+| 6 | **La Velación** | a candlelit vigil on a terraced hillside cemetery: a chapel and a gothic family tomb with stained glass, graves dressed with candles, bread and marigold arches, copal smoke, families keeping watch, a grandfather with his guitar |
 
 ```sh
 npm run animas          # dev server, http://localhost:5173 (also on your LAN)
@@ -248,11 +248,14 @@ soft shadows from each scene's key light (moon, sunset, dawn) and its lamps, can
 image-based reflections from a prefiltered sky made per scene; screen-space ambient occlusion; a planar mirror pass for
 water and wet streets (refraction, absorption, wave-distorted reflection streaks, glints); a layer of volumetric
 effects (fog banks, light beams, flames, smoke, halos); scatter-as-gather bokeh depth of field for the
-tilt-shift; a bloom chain; and an AgX filmic tone map, grade, vignette and grain.
+tilt-shift; a bloom chain with film halation; and an AgX filmic tone map, in-focus micro-contrast, grade, vignette
+and grain. The ambient occlusion has a second, small radius for contact shadows where things meet.
 
 **Scenes** live in `animas/src/scenes/`, one folder (or file) each, registered in `scenes/index.ts`. A scene
 exports `build(ctx)` and returns its parts, the default view and its grade; shared kit (plinth, sky, water,
-lights, fog, smoke, halos, papel picado, calaca figures) comes from `animas/src/common/`.
+lights, fog, smoke, halos, papel picado, instruments, calaca figures) comes from `animas/src/common/`. The figures
+(`common/figure/`) are skinned calacas with a sculpted skull and hinged jaw, jointed bone hands, and tailored
+clothes and hats that follow the pose.
 
 ## Layout
 
