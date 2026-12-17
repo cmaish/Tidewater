@@ -1,4 +1,5 @@
 import { THREE, B, Batch, Halos, M, lathe, sitThighs, townsfolk, type Figure, type Townsfolk } from '../../common';
+import { guitarMesh } from '../../common/instruments';
 import type { Props } from './props';
 import { ground, walkZ } from './terrain';
 
@@ -409,23 +410,11 @@ export function buildFolk(p: Props, halos: Halos, s: Spots): Townsfolk {
   return folk;
 }
 
-/** A guitar (or, scaled up and deeper, a big bass guitar): a waisted body, a sound hole, neck and head. */
-export function stringed(body: THREE.Material, dark: THREE.Material, s: number): THREE.Group {
+/** A guitar (or, scaled up and deeper, a big bass guitar): see addGuitar; the body's tail at y = 0, neck up +y. */
+export function stringed(body: THREE.Material, _dark: THREE.Material, s: number): THREE.Group {
   const g = new THREE.Group();
-  const b = new THREE.Mesh(lathe([[0, 0], [0.13, 0.01], [0.16, 0.1], [0.11, 0.2], [0.13, 0.3], [0.1, 0.38], [0, 0.39]], 16).scale(s, s, 0.35 * (s > 1 ? 1.7 : 1)), body);
-  b.rotation.x = Math.PI / 2;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.04 * s, 12), new THREE.MeshBasicMaterial({ color: 0x0a0604 }));
-  hole.position.set(0, 0.23 * s, 0.045 * (s > 1 ? 1.7 : 1) * s);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.04 * s, 0.42 * (s > 1 ? 0.75 : 1), 0.025), dark);
-  neck.position.set(0, 0.39 * s + 0.21 * (s > 1 ? 0.75 : 1), 0.02);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.055 * s, 0.1, 0.02), dark);
-  head.position.set(0, neck.position.y + 0.25 * (s > 1 ? 0.75 : 1), 0.01);
-  head.rotation.x = -0.25;
-  // b's lathe runs along its local y; turn the whole so the body lies on the belly, neck up and left
-  b.rotation.x = 0;
-  const inner = new THREE.Group();
-  inner.add(b, hole, neck, head);
-  g.add(inner);
+  const wood = (body as THREE.MeshStandardMaterial).color?.getHex() ?? 0x9a6030;
+  g.add(guitarMesh(s * 1.05, wood, { depth: s > 1 ? 1.5 : 1 }));
   return g;
 }
 

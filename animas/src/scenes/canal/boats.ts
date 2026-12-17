@@ -2,6 +2,7 @@ import { THREE, B, Batch, M, LAYER_FX, catenary, flame, rng, sitThighs, smooth, 
 import { LANDING, LANE_MID, LANE_MOORED, LANE_SOUTH, WY, ground } from './layout';
 import { PAPER, hullBandTexture, hullWearTexture, nameBoardTexture, type BoardPaint } from './paint';
 import { reach } from '../../world/people';
+import { addGuitar } from '../../common/instruments';
 import type { CanalWater } from './water';
 
 /**
@@ -730,14 +731,7 @@ export function buildBoats(mats: Materials, shared: SharedUniforms, rig: Rig, ha
     // Guitar and bass: built standing up (body at the bottom, soundboard to +z), then slung across the belly with
     // the neck up to the player's left.
     const stringed = (sc: number, wood: number) => {
-      const bb = new Batch();
-      const prof = [[0, 0], [0.12, 0.012], [0.15, 0.09], [0.105, 0.19], [0.122, 0.28], [0.094, 0.36], [0, 0.372]];
-      bb.add(new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u * sc, v * sc)), 16), M(0, 0, 0, 0, 0, 0, 1, 1, 0.3), { color: wood });
-      bb.add(new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u * sc * 1.01, v * sc)), 16), M(0, 0, 0, 0, 0, 0, 1, 1, 0.18), { color: 0x2a170c });
-      bb.add(new THREE.CircleGeometry(0.036 * sc, 12), M(0, 0.255 * sc, 0.0368 * sc), { color: 0x080503 });
-      bb.add(new THREE.BoxGeometry(0.07 * sc, 0.012 * sc, 0.01 * sc), M(0, 0.11 * sc, 0.038 * sc), { color: 0x2a170c });
-      bb.add(new THREE.BoxGeometry(0.042 * sc, 0.42 * sc, 0.024 * sc), M(0, 0.57 * sc, 0.012 * sc), { color: 0x2a170c });
-      bb.add(new THREE.BoxGeometry(0.055 * sc, 0.1 * sc, 0.018 * sc), M(0, 0.825 * sc, 0.004 * sc, 0, -0.25), { color: 0x2a170c });
+      const bb = addGuitar(new Batch(), sc, wood, { depth: sc > 1 ? 1.25 : 1 });
       const g = new THREE.Group();
       g.add(bb.mesh(lit, true, true));
       const neckDir = new THREE.Vector3(0.8, 0.58, 0.16).normalize();
