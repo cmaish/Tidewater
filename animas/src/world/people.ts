@@ -13,6 +13,7 @@ import { B, REST, RIG } from '../common/figure/rig';
 import { guitarMesh } from '../common/instruments';
 import { loft, V } from '../common/figure/shapes';
 import { buildSkull } from '../common/figure/skull';
+import { buildHuman, childHead, type BeardStyle, type HairStyle } from '../common/figure/human';
 
 /**
  * The townsfolk: calacas, the dressed-up skeletons of Day of the Dead folk art. Each figure is one skinned
@@ -22,12 +23,17 @@ import { buildSkull } from '../common/figure/skull';
 
 export { B };
 
+export type HatKind = 'fedora' | 'sombrero' | 'straw' | 'flowers' | 'rebozo' | 'none' | 'tricorn' | 'bicorne' | 'captain' | 'bandana' | 'knit' | 'headscarf';
+
 export interface Style {
+  /** A calaca (the default: everything below kind is how Ánimas has always dressed them) or a living person. */
+  kind?: 'calaca' | 'human';
   jacket: number;
   trousers: number;
   shirt?: number;
   tie?: number;
-  hat?: 'fedora' | 'sombrero' | 'straw' | 'flowers' | 'rebozo' | 'none';
+  /** Calacas: fedora, sombrero, straw, flowers, rebozo. Humans also: tricorn, bicorne, captain, bandana, knit, headscarf. */
+  hat?: HatKind;
   hatColor?: number;
   band?: number;
   dress?: number;
@@ -41,6 +47,53 @@ export interface Style {
   vest?: boolean;
   /** An apron in this colour (long over trousers, to the knee over a skirt). */
   apron?: number;
+
+  // --- Living people only (kind: 'human'); calacas ignore all of these. ---
+  /** Skin colour (see SKIN in common/figure/crowd). */
+  skin?: number;
+  /** Iris colour (default: one of four browns, greys and greens by seed). */
+  eyes?: number;
+  hair?: HairStyle;
+  hairColor?: number;
+  beard?: BeardStyle;
+  /** Default: the hair colour. */
+  beardColor?: number;
+  /** An eyepatch over the left or right eye (the figure's own left, +x). */
+  patch?: 'L' | 'R';
+  /** A gold ring in the right ear. */
+  earring?: boolean;
+  /** A scar across the left cheek. */
+  scar?: boolean;
+  /** A clay pipe in the mouth. */
+  pipe?: boolean;
+  /** Stripes across the shirt in this colour. */
+  stripe?: number;
+  /** A waistcoat in this colour over the shirt. */
+  waistcoat?: number;
+  /** A long coat in the jacket colour: a frock coat, or a soldier's coat with buff cross-belts. */
+  coat?: 'frock' | 'uniform';
+  /** The coat's cuffs, lapels and collar (default: the jacket colour). */
+  facings?: number;
+  /** A sash round the waist in place of the belt. */
+  sash?: number;
+  /** trousers (to the shoe), wide (flared sailor's), breeches (to the knee, with stockings), rolled (to mid-shin). */
+  legs?: 'trousers' | 'wide' | 'breeches' | 'rolled';
+  stockings?: number;
+  /** Default: bare under wide or rolled legs, else shoes. */
+  feet?: 'shoes' | 'boots' | 'bare';
+  /** A shawl over the shoulders (women). */
+  shawl?: number;
+  cutlass?: boolean;
+  pistol?: boolean;
+  spyglass?: boolean;
+  /** A wooden leg in place of the left or right shin. */
+  peg?: 'L' | 'R';
+  /** A hook in place of the left or right hand. */
+  hook?: 'L' | 'R';
+  /** A parrot on the left shoulder, in this colour. */
+  parrot?: number;
+  /** A child: smaller (scale defaults to 0.62) with a larger head for the body. */
+  child?: boolean;
 }
 
 export interface Figure {
@@ -77,6 +130,12 @@ const REST_ROT: Partial<Record<B, [number, number, number]>> = {
 export function makeFigure(style: Style, mat: THREE.Material): Figure {
   const f = new FigureBuilder();
   const vary = rng(seedOf(style));
+  if (style.kind === 'human') buildHuman(f, style, vary, style.child ? childHead(f) : f);
+  else buildCalaca(f, style, vary);
+  return rigFigure(f, style.scale ?? (style.child ? 0.62 : 1), mat);
+}
+
+function buildCalaca(f: FigureBuilder, style: Style, vary: () => number): void {
   const isDress = style.dress !== undefined;
   const boneCol = new THREE.Color(BONE).offsetHSL((vary() - 0.5) * 0.025, (vary() - 0.5) * 0.08, (vary() - 0.5) * 0.05);
   const bone: Paint = { color: boneCol, rough: 0.5 };
@@ -143,7 +202,9 @@ export function makeFigure(style: Style, mat: THREE.Material): Figure {
     if (style.studs) legStuds(f);
     if (style.apron !== undefined) apron(f, { color: style.apron, rough: 0.8, sheen: 0.3 }, true);
   }
+}
 
+function rigFigure(f: FigureBuilder, scale: number, mat: THREE.Material): Figure {
   // The skeleton.
   const bones: THREE.Bone[] = [];
   RIG.forEach(([parent, x, y, z], i) => {
@@ -162,7 +223,7 @@ export function makeFigure(style: Style, mat: THREE.Material): Figure {
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   mesh.userData.triangles = f.triangles;
-  mesh.scale.setScalar(style.scale ?? 1);
+  mesh.scale.setScalar(scale);
   const restPos = bones.map((b) => b.position.clone());
   const grip = { L: 0, R: 0 };
   const rest = () => {

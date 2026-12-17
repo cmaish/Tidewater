@@ -143,7 +143,7 @@ export function sleeve(f: FigureBuilder, side: Side, cloth: Paint, bottom: numbe
 }
 
 /** A trouser leg from the hip to the hem, bending at the knee. */
-export function trouserLeg(f: FigureBuilder, side: Side, cloth: Paint, hem: number): void {
+export function trouserLeg(f: FigureBuilder, side: Side, cloth: Paint, hem: number, o: { flare?: number } = {}): void {
   const h = REST[side.thigh];
   const k = REST[side.shin];
   const x = h.x;
@@ -159,9 +159,11 @@ export function trouserLeg(f: FigureBuilder, side: Side, cloth: Paint, hem: numb
     [0.075, 0.059, 0.006],
   ];
   const rings: Ring[] = [];
-  for (const [y, r, z] of prof) {
-    if (y < hem - 0.001) break;
-    rings.push({ y, rx: r * 0.94, rz: r, x: x + side.s * 0.004 * smooth(h.y, k.y, y), z });
+  for (const [y0, r0, z] of prof) {
+    if (y0 < hem - 0.001) break;
+    // wide sailor's trousers: the leg widens from the knee down
+    const r = o.flare ? r0 * (1 + o.flare * smooth(k.y + 0.05, 0.1, y0)) : r0;
+    rings.push({ y: y0, rx: r * 0.94, rz: r, x: x + side.s * 0.004 * smooth(h.y, k.y, y0), z });
   }
   const last = rings[rings.length - 1];
   if (last.y > hem + 0.001) rings.push({ ...last, y: hem });

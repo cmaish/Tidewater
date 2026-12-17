@@ -57,9 +57,65 @@ function crown(profile: [number, number][], seg = 22, shape?: (p: THREE.Vector3)
   return g;
 }
 
-export function hat(f: FigureBuilder, kind: string, color: number, band: number | undefined, vary: () => number): void {
+/**
+ * A brim whose outer edge runs round a shape that changes with the angle (a cocked hat's triangle or crescent):
+ * r1(a) is the edge's distance from the crown, lift(t, a) its height at a fraction t of the way out.
+ */
+function cockedBrim(r0: number, r1: (a: number) => number, thick: number, lift: (t: number, a: number) => number, seg = 48, steps = 5): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  // a closed section: inner top → outer top → the bound edge → outer bottom → inner bottom
+  const sec: [number, number, number][] = [];
+  for (let i = 0; i <= steps; i++) sec.push([i / steps, thick / 2, 0]);
+  sec.push([1, 0, thick * 0.6]);
+  for (let i = steps; i >= 0; i--) sec.push([i / steps, -thick / 2, 0]);
+  const cols = seg + 1;
+  for (const [t, dy, out] of sec)
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * Math.PI * 2;
+      const r = r0 + (r1(a) - r0) * t + out;
+      // a turned-up brim stands up: its thickness lies across the wall, not across the height
+      const up = lift(t, a);
+      const steep = smooth(0.2, 1, t) * Math.min(1, up / Math.max(1e-4, (r1(a) - r0) * 0.8));
+      pos.push(Math.cos(a) * (r - dy * steep), up + dy * (1 - steep), Math.sin(a) * (r - dy * steep));
+    }
+  for (let i = 0; i < sec.length - 1; i++)
+    for (let j = 0; j < seg; j++) {
+      const a = i * cols + j;
+      const b = a + 1;
+      const c = a + cols;
+      const d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Polar radius of a rounded triangle (n = 3) or lens (n = 2) round the crown, pointing at angle a0. */
+function lobes(a: number, n: number, a0: number, rIn: number, rOut: number, round = 3.5): number {
+  const k = 0.5 + 0.5 * Math.cos(n * (a - a0));
+  return rIn + (rOut - rIn) * k ** round;
+}
+
+/**
+ * Where a hat sits: on a calaca's skull by default; a living head is smaller, so its hats are scaled to it and set
+ * lower (base: the height of the crown's rim).
+ */
+export interface HatFit {
+  scale?: number;
+  base?: number;
+}
+
+export function hat(f: FigureBuilder, kind: string, color: number, band: number | undefined, vary: () => number, fit: HatFit = {}): void {
   const felt: Paint = { color, rough: 0.88, sheen: 0.7 };
-  const at = (tilt: THREE.Matrix4) => new THREE.Matrix4().makeTranslation(0, BASE, -0.008).multiply(tilt);
+  const at = (tilt: THREE.Matrix4) => {
+    const m = new THREE.Matrix4().makeTranslation(0, fit.base ?? BASE, -0.008);
+    if (fit.scale !== undefined && fit.scale !== 1) m.multiply(new THREE.Matrix4().makeScale(fit.scale, fit.scale, fit.scale));
+    return m.multiply(tilt);
+  };
   switch (kind) {
     case 'fedora': {
       const m = at(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.07 + vary() * 0.06, 0, (vary() - 0.5) * 0.1)));
@@ -224,6 +280,58 @@ export function hat(f: FigureBuilder, kind: string, color: number, band: number 
         }
         f.add(tube(pts, pts.map((_, k) => 0.014 * Math.sin(((k + 0.5) / 8) * Math.PI) + 0.002), 6, { ry: pts.map((_, k) => 0.005 + 0.002 * Math.sin((k / 7) * Math.PI)) }), m, { color: k2(ang), rough: 0.7, sheen: 0.9 }, B.head);
       }
+      break;
+    }
+    case 'tricorn':
+    case 'captain': {
+      // A cocked hat: a low round crown, its brim turned up on three sides into a triangle, a point to the front.
+      // The captain's is larger, edged in gold lace, with a plume laid along the brim.
+      const big = kind === 'captain' ? 1.12 : 1;
+      const m = at(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.08 + vary() * 0.04, (vary() - 0.5) * 0.08, (vary() - 0.5) * 0.06)));
+      f.add(crown([[0.108, -0.004], [0.108, 0.05], [0.098, 0.082], [0.06, 0.098], [0, 0.102]], 22), m, felt, B.head);
+      const r1 = (a: number) => big * lobes(a, 3, Math.PI / 2, 0.15, 0.235, 2.2);
+      const lift = (t: number, a: number) => {
+        const corner = (0.5 + 0.5 * Math.cos(3 * (a - Math.PI / 2))) ** 2.2;
+        return big * (0.085 - 0.06 * corner) * smooth(0.0, 0.85, t) ** 1.4;
+      };
+      f.add(cockedBrim(0.104, r1, 0.006, lift, 30, 3), m, felt, B.head, (_i, p, _n, s) => {
+        s.ao = 1 - 0.3 * smooth(0.13, 0.105, Math.hypot(p.x, p.z + 0.008));
+      });
+      if (kind === 'captain' || band !== undefined) {
+        // lace along the bound edge
+        const edge: THREE.Vector3[] = [];
+        for (let k = 0; k <= 30; k++) {
+          const a = (k / 30) * Math.PI * 2;
+          const r = r1(a) + 0.003;
+          edge.push(V(Math.cos(a) * r, lift(1, a) + 0.002, Math.sin(a) * r));
+        }
+        const lace: Paint = band !== undefined ? { color: band, rough: 0.5, sheen: 0.3 } : { color: 0xd8a640, rough: 0.3, metal: 1 };
+        f.add(tube(edge, edge.map(() => 0.0045), 3, { caps: false }), m, lace, B.head);
+      }
+      if (kind === 'captain') {
+        // a cockade at the left turn, and a plume curling back over the brim
+        f.add(bead(V(0.1, 0.06, 0.1), 0.016, 0.5).rotateY(-0.8), m, { color: band ?? 0x1a1a1a, rough: 0.6 }, B.head);
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 9; k++) {
+          const t = k / 9;
+          pts.push(V(0.09 - t * 0.16, 0.075 + Math.sin(t * 2.6) * 0.07, 0.07 - t * 0.2));
+        }
+        f.add(tube(pts, pts.map((_, k) => 0.022 * Math.sin(((k + 0.6) / 10) * Math.PI) + 0.003), 6, { ry: pts.map(() => 0.006) }), m, { color: 0xf2eee6, rough: 0.7, sheen: 0.9 }, B.head);
+      }
+      break;
+    }
+    case 'bicorne': {
+      // Worn side to side: the brim turned up hard at the front and back into a crescent with points over the ears.
+      const m = at(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.05, (vary() - 0.5) * 0.06, 0)));
+      f.add(crown([[0.106, -0.004], [0.106, 0.045], [0.094, 0.075], [0.055, 0.09], [0, 0.093]], 22), m, felt, B.head);
+      const r1 = (a: number) => lobes(a, 2, 0, 0.13, 0.27, 2.6);
+      const lift = (t: number, a: number) => {
+        const side = (0.5 + 0.5 * Math.cos(2 * a)) ** 2.6;
+        return (0.13 - 0.1 * side) * smooth(0.0, 0.9, t) ** 1.3;
+      };
+      f.add(cockedBrim(0.102, r1, 0.006, lift, 30, 3), m, felt, B.head);
+      // a cockade on the front wall
+      f.add(bead(V(0, 0.09, 0.135), 0.022, 0.4), m, { color: band ?? 0xb8902a, rough: 0.4, metal: band === undefined ? 1 : 0 }, B.head);
       break;
     }
     default:

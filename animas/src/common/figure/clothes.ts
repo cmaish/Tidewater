@@ -7,7 +7,7 @@ import { bead, blob, loft, tube, V, type Ring } from './shapes';
 /** Tailoring: the jacket and what shows at its neck, waistcoats, trousers' seat, dresses with tiered skirts, aprons. */
 
 /** Interpolate a loft's rings at height y. */
-function ringAt(rings: Ring[], y: number): Ring {
+export function ringAt(rings: Ring[], y: number): Ring {
   for (let i = 0; i < rings.length - 1; i++) {
     const a = rings[i];
     const b = rings[i + 1];
@@ -36,7 +36,7 @@ export function frontOf(rings: Ring[], x: number, y: number): { p: THREE.Vector3
 }
 
 /** A strip of cloth lying on the front of a loft, between left and right edges given per height. */
-function frontPanel(rings: Ring[], y0: number, y1: number, edge: (y: number) => [number, number], lift: (u: number, y: number) => number, rows = 8, cols = 3): THREE.BufferGeometry {
+export function frontPanel(rings: Ring[], y0: number, y1: number, edge: (y: number) => [number, number], lift: (u: number, y: number) => number, rows = 8, cols = 3): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= rows; i++) {
@@ -284,7 +284,7 @@ const BODICE: Ring[] = [
  * How the skirt follows the legs: the hips at the waist, the thighs over the lap, and below the knees the hem bones,
  * which hang as the hips do (so it falls from the knees when sitting and pools on the ground when kneeling).
  */
-function skirtSkin(p: THREE.Vector3): Weights {
+export function skirtSkin(p: THREE.Vector3): Weights {
   const l = smooth(-0.12, 0.12, p.x);
   const u = smooth(0.98, 0.8, p.y) * 0.9;
   const kn = smooth(0.58, 0.4, p.y);
@@ -411,7 +411,7 @@ export function apron(f: FigureBuilder, cloth: Paint, long: boolean): void {
 }
 
 /** A rebozo: a striped shawl over the head and round the shoulders, fringed at the ends. */
-export function rebozo(f: FigureBuilder, cloth: Paint): void {
+export function rebozo(f: FigureBuilder, cloth: Paint, o: { hood?: boolean } = {}): void {
   const base = new THREE.Color(cloth.color);
   const stripe = base.clone().offsetHSL(0, 0.05, 0.12);
   const deep = base.clone().multiplyScalar(0.55);
@@ -419,7 +419,12 @@ export function rebozo(f: FigureBuilder, cloth: Paint): void {
     const t = (Math.sin(y * 260) + 1) / 2;
     return t > 0.82 ? stripe : t < 0.12 ? deep : base;
   };
-  // the hood, open at the face, lined inside
+  // the hood, open at the face, lined inside (a shawl worn on the shoulders only has none)
+  if (o.hood !== false) rebozoHood(f, cloth, stripes);
+  rebozoDrape(f, cloth, deep, stripes);
+}
+
+function rebozoHood(f: FigureBuilder, cloth: Paint, stripes: (y: number) => THREE.Color): void {
   const hood = new THREE.SphereGeometry(0.142, 18, 11, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.45);
   hood.scale(1.0, 1.06, 1.12);
   hood.translate(0, 1.602, -0.024);
@@ -438,6 +443,9 @@ export function rebozo(f: FigureBuilder, cloth: Paint): void {
   }
   lining.computeVertexNormals();
   f.add(lining, null, { ...cloth, ao: 0.35 }, B.head);
+}
+
+function rebozoDrape(f: FigureBuilder, cloth: Paint, deep: THREE.Color, stripes: (y: number) => THREE.Color): void {
   // draped round the shoulders, hanging to a point down the back, its two ends falling in front
   const TOP = 1.5;
   const BOT = 1.08;

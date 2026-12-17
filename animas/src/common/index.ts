@@ -27,7 +27,10 @@ export {
 export { createRig, flame, neonStutter, type Rig, type FxLights } from '../world/lights';
 export { buildWater, FX_LIGHTS_GLSL, type Water, type WaterRegion } from '../world/water';
 export { buildSky, buildEnvironment, type SkyParams } from '../world/sky';
-export { makeFigure, sitThighs, reach, hangOn, B, type Style, type Figure } from '../world/people';
+export { makeFigure, sitThighs, reach, hangOn, B, type Style, type Figure, type HatKind } from '../world/people';
+export { sailor, pirateCaptain, shipwright, soldier, tavernFolk, fisher, marketWoman, smuggler, harbourChild, mixedCrowd, LOOKS, SKIN, HAIR, type LookKind } from './figure/crowd';
+export type { HairStyle, BeardStyle } from './figure/human';
+export * as pose from './figure/poses';
 export { Flames, Marigolds, PAPEL_COLORS, papelPicado, festoon } from '../world/fiesta';
 export { lampPost } from '../world/harbour';
 export { buildPlinth, cutFaces, type PlinthOptions } from './plinth';
